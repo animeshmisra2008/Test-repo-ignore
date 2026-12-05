@@ -5,7 +5,8 @@ A prompt is sealed to the runner's public key before it leaves the browser.
 The transcript is sealed to the user's public key before it leaves the runner.
 Neither side needs the other's private key, and the sender stays anonymous.
 
-Keys are raw X25519 public keys, 32 bytes, base64 in a text file.
+Keys are raw X25519 public keys, 32 bytes, base64 in a text file. Keygen can
+write the private half to a file or copy it straight to the clipboard.
 Payloads are libsodium sealed boxes: 48 bytes of overhead, authenticated.
 """
 
@@ -15,6 +16,8 @@ import argparse
 import base64
 import binascii
 import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -65,6 +68,7 @@ def _payload(path: Path, base64_input: bool) -> bytes:
 def _write(path: Path, data: bytes) -> None:
     tmp = path.with_name(path.name + ".tmp")
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)
         tmp.write_bytes(data)
         os.replace(tmp, path)
     except OSError as exc:
@@ -77,16 +81,64 @@ def _absent(path: Path, force: bool) -> None:
         raise SealError(f"{path}: exists (use --force to overwrite)")
 
 
+def _clipboard_command() -> list[str] | None:
+    if sys.platform == "win32":
+        return ["clip"]
+    if sys.platform == "darwin":
+        return ["pbcopy"]
+    candidates = (
+        ("wl-copy", []),
+        ("xclip", ["-selection", "clipboard"]),
+        ("xsel", ["--clipboard", "--input"]),
+        # WSL can reach the Windows clipboard through clip.exe.
+        ("clip.exe", []),
+    )
+    for name, args in candidates:
+        if shutil.which(name):
+            return [name, *args]
+    return None
+
+
+def _copy_to_clipboard(text: str) -> bool:
+    command = _clipboard_command()
+    if command is None:
+        return False
+    try:
+        subprocess.run(
+            command,
+            input=text.encode("ascii"),
+            check=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return True
+
+
 def cmd_keygen(args: argparse.Namespace) -> int:
-    private_path = Path(args.private)
     public_path = Path(args.public)
-    _absent(private_path, args.force)
+    private_path = Path(args.private) if args.private else None
     _absent(public_path, args.force)
+    if private_path is not None:
+        _absent(private_path, args.force)
     private = PrivateKey.generate()
-    _write(private_path, base64.b64encode(private.encode()) + b"\n")
+    private_b64 = base64.b64encode(private.encode())
+    public_b64 = base64.b64encode(private.public_key.encode())
+    _write(public_path, public_b64 + b"\n")
+    if args.clipboard:
+        if _copy_to_clipboard(private_b64.decode("ascii")):
+            print(f"public  {public_path}")
+            print("private copied to clipboard, not written to disk; clear it after pasting")
+            return 0
+        print("clipboard copy failed; copy the private key below", file=sys.stderr)
+        print(private_b64.decode("ascii"))
+        print(f"public  {public_path}")
+        return 0
+    if private_path is None:
+        raise SealError("missing private key path")
+    _write(private_path, private_b64 + b"\n")
     if os.name == "posix":
         os.chmod(private_path, 0o600)
-    _write(public_path, base64.b64encode(private.public_key.encode()) + b"\n")
     print(f"private {private_path}")
     print(f"public  {public_path}")
     return 0
@@ -121,7 +173,13 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     keygen = sub.add_parser("keygen", help="generate an X25519 keypair")
-    keygen.add_argument("--private", required=True, help="private key output path")
+    output = keygen.add_mutually_exclusive_group(required=True)
+    output.add_argument("--private", help="private key output path")
+    output.add_argument(
+        "--clipboard",
+        action="store_true",
+        help="copy the private key to the clipboard instead of writing it",
+    )
     keygen.add_argument("--public", required=True, help="public key output path")
     keygen.add_argument("--force", action="store_true", help="overwrite existing keys")
     keygen.set_defaults(func=cmd_keygen)

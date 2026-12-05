@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       model:
-        description: Optional model; defaults to opencode/deepseek-v4.1-flash-free
+        description: Free model ID; defaults to opencode/big-pickle
         required: false
         type: string
       author_name:
@@ -70,8 +70,6 @@ jobs:
 
       - name: run
         env:
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           SLIPCODE_MODEL: ${{ inputs.model }}
           NO_COLOR: "1"
           GITHUB_STEP_SUMMARY: /dev/null
@@ -82,9 +80,8 @@ jobs:
           set -uo pipefail
           command -v opencode >/dev/null || { echo "opencode missing" >&2; exit 1; }
           [ -s "$RUNNER_TEMP/prompt.txt" ] || { echo "prompt missing" >&2; exit 1; }
-          # Free OpenCode models need no credentials. The provider secrets above
-          # are optional and only used when the model points at a BYOK provider.
-          model="${SLIPCODE_MODEL:-opencode/deepseek-v4.1-flash-free}"
+          # Free OpenCode models need no provider credentials.
+          model="${SLIPCODE_MODEL:-opencode/big-pickle}"
           variant="$(opencode models --verbose | python scripts/slipcode_max_variant.py "$model")"
           if [ "$variant" = "-" ]; then
             variant=""
