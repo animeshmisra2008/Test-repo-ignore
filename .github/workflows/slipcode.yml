@@ -1,0 +1,204 @@
+name: slipcode
+
+on:
+  workflow_dispatch:
+    inputs:
+      prompt_ct:
+        description: Sealed prompt, base64, sealed to .slipcode/runner.pub
+        required: true
+        type: string
+      model:
+        description: Optional model; defaults to opencode/deepseek-v4.1-flash-free
+        required: false
+        type: string
+      author_name:
+        description: Name to put on the commit
+        required: false
+        type: string
+      author_email:
+        description: Email to put on the commit
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  agent:
+    name: agent
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      base: ${{ steps.base.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: base
+        id: base
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: tools
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check pynacl==1.6.2
+          npm install -g opencode-ai@1.19.6
+
+      - name: prompt
+        env:
+          SLIPCODE_RUNNER_KEY: ${{ secrets.SLIPCODE_RUNNER_KEY }}
+          PROMPT_CT: ${{ inputs.prompt_ct }}
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/runner.key" "$RUNNER_TEMP/prompt.sealed"' EXIT
+          printf '%s' "$SLIPCODE_RUNNER_KEY" > "$RUNNER_TEMP/runner.key"
+          printf '%s' "$PROMPT_CT" > "$RUNNER_TEMP/prompt.sealed"
+          python scripts/slipcode_seal.py open \
+            --key "$RUNNER_TEMP/runner.key" \
+            --in "$RUNNER_TEMP/prompt.sealed" \
+            --out "$RUNNER_TEMP/prompt.txt" \
+            --base64
+          rm -f "$RUNNER_TEMP/runner.key" "$RUNNER_TEMP/prompt.sealed"
+
+      - name: run
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          SLIPCODE_MODEL: ${{ inputs.model }}
+          NO_COLOR: "1"
+          GITHUB_STEP_SUMMARY: /dev/null
+          GITHUB_ENV: /dev/null
+          GITHUB_OUTPUT: /dev/null
+          GITHUB_PATH: /dev/null
+        run: |
+          set -uo pipefail
+          command -v opencode >/dev/null || { echo "opencode missing" >&2; exit 1; }
+          [ -s "$RUNNER_TEMP/prompt.txt" ] || { echo "prompt missing" >&2; exit 1; }
+          # Free OpenCode models need no credentials. The provider secrets above
+          # are optional and only used when the model points at a BYOK provider.
+          model="${SLIPCODE_MODEL:-opencode/deepseek-v4.1-flash-free}"
+          variant="$(opencode models --verbose | python scripts/slipcode_max_variant.py "$model")"
+          if [ "$variant" = "-" ]; then
+            variant=""
+          elif [ -z "$variant" ]; then
+            echo "no model metadata for $model" >&2
+            exit 1
+          fi
+          args=(--auto --title "slipcode ${GITHUB_RUN_ID}" --model "$model")
+          if [ -n "$variant" ]; then args+=(--variant "$variant"); fi
+          opencode run "${args[@]}" "$(cat "$RUNNER_TEMP/prompt.txt")" \
+            > "$RUNNER_TEMP/agent.log" 2>&1 || true
+          rm -f "$RUNNER_TEMP/prompt.txt"
+
+      - name: transcript
+        run: |
+          set -euo pipefail
+          data="${XDG_DATA_HOME:-$HOME/.local/share}/opencode"
+          db="$(opencode db path)"
+          if [ ! -f "$db" ]; then
+            echo "no session database at $db" >&2
+            exit 1
+          fi
+          title="slipcode ${GITHUB_RUN_ID}"
+          session="$(python - "$db" "$title" <<'PY'
+          import sqlite3
+          import sys
+
+          con = sqlite3.connect(sys.argv[1])
+          row = con.execute(
+              "select id from session where title = ? order by time_created desc limit 1",
+              (sys.argv[2],),
+          ).fetchone()
+          if not row:
+              row = con.execute(
+                  "select id from session where parent_id is null "
+                  "order by time_created desc limit 1"
+              ).fetchone()
+          print(row[0] if row else "")
+          PY
+          )"
+          if [ -z "$session" ]; then
+            echo "no session recorded in $db" >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/tx"
+          opencode export "$session" > "$RUNNER_TEMP/tx/session.json"
+          cp "$RUNNER_TEMP/agent.log" "$RUNNER_TEMP/tx/agent.log"
+          tar -czf "$RUNNER_TEMP/transcript.tgz" -C "$RUNNER_TEMP/tx" .
+          python scripts/slipcode_seal.py seal \
+            --key .slipcode/user.pub \
+            --in "$RUNNER_TEMP/transcript.tgz" \
+            --out "$RUNNER_TEMP/transcript.sealed"
+          rm -rf "$RUNNER_TEMP/tx" "$RUNNER_TEMP/transcript.tgz" "$RUNNER_TEMP/agent.log"
+          rm -f "$db" "$db-wal" "$db-shm"
+          rm -rf "$data"
+
+      - name: patch
+        run: |
+          set -euo pipefail
+          git add -A
+          git diff --cached --binary "${{ steps.base.outputs.sha }}" > "$RUNNER_TEMP/changes.patch"
+          wc -c "$RUNNER_TEMP/changes.patch"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slipcode-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/changes.patch
+            ${{ runner.temp }}/transcript.sealed
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    name: publish
+    needs: agent
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.agent.outputs.base }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: slipcode-${{ github.run_id }}
+          path: ${{ runner.temp }}/artifacts
+
+      - name: apply
+        env:
+          AUTHOR_NAME: ${{ inputs.author_name }}
+          AUTHOR_EMAIL: ${{ inputs.author_email }}
+        run: |
+          set -euo pipefail
+          branch="slipcode/out/${GITHUB_RUN_ID}"
+          log="slipcode/log/${GITHUB_RUN_ID}"
+          git switch -c "$branch"
+          if [ -s "$RUNNER_TEMP/artifacts/changes.patch" ]; then
+            git apply --binary "$RUNNER_TEMP/artifacts/changes.patch"
+          fi
+          git config user.name "${AUTHOR_NAME:-slipcode[bot]}"
+          git config user.email "${AUTHOR_EMAIL:-slipcode@users.noreply.github.com}"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "no code changes"
+          else
+            git commit -m "slipcode: run ${GITHUB_RUN_ID}"
+            # Re-runs reuse the run id, so replace the per-run branch.
+            git push --force origin "$branch"
+          fi
+          git switch --orphan "$log"
+          git rm -rf . >/dev/null 2>&1 || true
+          cp "$RUNNER_TEMP/artifacts/transcript.sealed" transcript.sealed
+          git add transcript.sealed
+          git commit -m "slipcode: sealed transcript ${GITHUB_RUN_ID}"
+          git push --force origin "$log"
