@@ -1,0 +1,21 @@
+{
+  "subject": "Add terminal snake game and expand README documentation",
+  "body": "Rewrites `README.md` from a one-line placeholder into fuller project documentation: an overview of the workflow, a repository layout table, key generation and sealed-file instructions, and a usage section for the snake game.\n\nAdds `snake.py`, a standard-library `curses` snake game with arrow-key and WASD movement, pause (`p`), quit (`q`), and restart (`r`) after game over. The game grows on eating food, speeds up as the score rises, checks boundaries and self-collision, guards against terminals smaller than 8x24, and hides the cursor when the terminal supports it.",
+  "done": "- Replaces the one-line README with documentation covering workflow, layout, setup, and snake usage.\n- Adds `snake.py`, a curses-based snake game with controls, scoring, speed-up, and game-over handling.",
+  "notDone": "- No tests, linters, or CI checks are added for `snake.py`.\n- The workflow, helper scripts, and key files referenced by the README are not included in this diff.\n- The documented commands are not run or verified here.",
+  "next": "- Run `python3 snake.py` in a curses-capable terminal and exercise movement, pause, restart, collisions, and the small-terminal guard.\n- Confirm the README paths and commands match files actually present in the repository.\n- Check that no private keys or secrets are committed alongside the documentation.",
+  "files": [
+    {
+      "path": "README.md",
+      "additions": 90,
+      "deletions": 1,
+      "binary": false
+    },
+    {
+      "path": "snake.py",
+      "additions": 164,
+      "deletions": 0,
+      "binary": false
+    }
+  ]
+}
