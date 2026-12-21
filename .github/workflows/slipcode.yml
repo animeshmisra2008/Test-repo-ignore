@@ -4,7 +4,7 @@ name: slipcode
 # repository. Bump it whenever any setup file changes (this workflow or the
 # scripts in scripts/), so an older setup is rejected instead of being
 # overwritten by an ambiguously older deployment.
-# slipcode-workflow-version: 12
+# slipcode-workflow-version: 13
 
 on:
   workflow_dispatch:
@@ -457,6 +457,16 @@ jobs:
           code="$(cat "$RUNNER_TEMP/opencode.exit" 2>/dev/null || echo missing)"
           if [ "$code" != "0" ]; then
             echo "OpenCode exited with status $code." >&2
+            # The driver's output and OpenCode's own log explain a failure;
+            # neither is uploaded anywhere else.
+            if [ -s "$RUNNER_TEMP/agent.out" ]; then
+              echo "--- driver output (tail)" >&2
+              tail -n 40 "$RUNNER_TEMP/agent.out" >&2
+            fi
+            if [ -s "$RUNNER_TEMP/agent.log" ]; then
+              echo "--- opencode log (tail)" >&2
+              tail -n 20 "$RUNNER_TEMP/agent.log" >&2
+            fi
             exit 1
           fi
 

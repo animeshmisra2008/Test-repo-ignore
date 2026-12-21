@@ -473,13 +473,17 @@ def run(args: argparse.Namespace) -> int:
                     }
                 )
 
-        result = driver.request(
-            "session/prompt",
-            {"sessionId": session_id, "prompt": [{"type": "text", "text": prompt}]},
-            on_request=on_request,
-        )
+        try:
+            result = driver.request(
+                "session/prompt",
+                {"sessionId": session_id, "prompt": [{"type": "text", "text": prompt}]},
+                on_request=on_request,
+            )
+        except DriverError as exc:
+            print(f"slipcode-agent: {exc}", file=sys.stderr, flush=True)
+            raise
         stop = result.get("stopReason") if isinstance(result, dict) else None
-        print(f"prompt finished: {stop}", flush=True)
+        print(f"prompt finished: {stop} after {len(driver.updates)} updates", flush=True)
         tail = driver.text_tail()
         if tail:
             print(tail, flush=True)
