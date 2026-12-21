@@ -1,0 +1,12 @@
+{
+  "subject": "Created `counter.txt` at the repository root with the numbers 1 through",
+  "body": "Created `counter.txt` at the repository root with the numbers 1 through 5, one per line. I verified the file contains exactly those five lines. No other changes were made.",
+  "files": [
+    {
+      "path": "counter.txt",
+      "additions": 5,
+      "deletions": 0,
+      "binary": false
+    }
+  ]
+}
