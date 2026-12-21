@@ -4,7 +4,7 @@ name: slipcode
 # repository. Bump it whenever any setup file changes (this workflow or the
 # scripts in scripts/), so an older setup is rejected instead of being
 # overwritten by an ambiguously older deployment.
-# slipcode-workflow-version: 7
+# slipcode-workflow-version: 9
 
 on:
   workflow_dispatch:
@@ -103,7 +103,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install --disable-pip-version-check pynacl==1.6.2
-          npm install -g opencode-ai@1.19.6
+          npm install -g @opencode/cli@2.6.6
 
       - name: Start live thinking
         env:
@@ -146,21 +146,32 @@ jobs:
           GITHUB_ENV: /dev/null
           GITHUB_OUTPUT: /dev/null
           GITHUB_PATH: /dev/null
+          # Non-interactive policy: deny the question tool outright (no one
+          # can answer in CI), git push and sudo, and reads of .env files.
+          # Inline config outranks the target repo's own opencode.json;
+          # --auto approves every other permission request.
+          OPENCODE_CONFIG_CONTENT: '{"permissions":[{"action":"question","resource":"*","effect":"deny"},{"action":"shell","resource":"git push *","effect":"deny"},{"action":"shell","resource":"sudo *","effect":"deny"},{"action":"read","resource":"*.env","effect":"deny"},{"action":"read","resource":"*.env.*","effect":"deny"},{"action":"read","resource":"*.env.example","effect":"allow"}]}'
         run: |
           set -uo pipefail
           command -v opencode >/dev/null || { echo "opencode missing" >&2; exit 1; }
           [ -s "$RUNNER_TEMP/prompt.txt" ] || { echo "prompt missing" >&2; exit 1; }
-          # Free OpenCode models need no provider credentials.
+          # The agent runs unattended: never ask questions; assume instead
+          # and say so. The question tool is also denied by policy above.
+          printf '%s\n' "" "---" "Non-interactive run: no user can answer questions or approve prompts, and the question tool is disabled. Never ask questions. When something is ambiguous, choose the most reasonable interpretation, state the assumption in your final summary, and continue. If you are blocked, make the smallest safe change and explain what remains." >> "$RUNNER_TEMP/prompt.txt"
+          # Free OpenCode models need no provider credentials. The highest
+          # reasoning variant comes from the models.dev catalogue, the same
+          # source the web client's model list uses.
           model="${SLIPCODE_MODEL:-opencode/big-pickle}"
-          variant="$(opencode models --refresh --verbose | python "$RUNNER_TEMP/slipcode_max_variant.py" "$model")"
+          variant="$(curl -fsS https://models.dev/api.json | python "$RUNNER_TEMP/slipcode_max_variant.py" "$model")"
           if [ "$variant" = "-" ]; then
             variant=""
           elif [ -z "$variant" ]; then
             echo "no model metadata for $model" >&2
             exit 1
           fi
-          args=(--auto --title "slipcode ${GITHUB_RUN_ID}" --model "$model")
-          if [ -n "$variant" ]; then args+=(--variant "$variant"); fi
+          model_ref="$model"
+          if [ -n "$variant" ]; then model_ref="$model#$variant"; fi
+          args=(--auto --title "slipcode ${GITHUB_RUN_ID}" --model "$model_ref")
           # Run in the background so the next step can publish live thinking
           # snapshots while OpenCode works; that step waits for this pid and
           # removes the prompt file afterwards. The wrapper records OpenCode's
@@ -227,7 +238,7 @@ jobs:
           publish_snapshot() {
             [ -n "$check_id" ] || return 0
             [ -n "$user_key" ] || return 0
-            db="$(opencode db path 2>/dev/null || true)"
+            db="$(opencode debug paths db 2>/dev/null || true)"
             [ -f "$db" ] || return 0
             session="$(python - "$db" "slipcode ${GITHUB_RUN_ID}" <<'PY'
           import sqlite3
@@ -235,19 +246,19 @@ jobs:
 
           con = sqlite3.connect(sys.argv[1])
           row = con.execute(
-              "select id from session where title = ? order by time_created desc limit 1",
+              "select id from session_v2 where title = ? order by time_created desc limit 1",
               (sys.argv[2],),
           ).fetchone()
           if not row:
               row = con.execute(
-                  "select id from session where parent_id is null "
+                  "select id from session_v2 where parent_id is null "
                   "order by time_created desc limit 1"
               ).fetchone()
           print(row[0] if row else "")
           PY
           )"
             [ -n "$session" ] || return 0
-            timeout 10 opencode export "$session" > "$RUNNER_TEMP/live-session.json" 2>/dev/null || return 0
+            timeout 10 opencode session export "$session" > "$RUNNER_TEMP/live-session.json" 2>/dev/null || return 0
             elapsed=$(( $(date +%s) - started ))
             python - "$RUNNER_TEMP/live-session.json" "$elapsed" > "$RUNNER_TEMP/live-snapshot.json" <<'PY'
           import json
@@ -262,50 +273,77 @@ jobs:
           last_text = ""
           activity = ""
           thoughts = []
+          tools = []
           if isinstance(data, list):
               messages = data
           elif isinstance(data, dict):
-              messages = data.get("messages") or data.get("message") or []
+              messages = data.get("messages") or []
           else:
               messages = None
           for message in messages or []:
               if not isinstance(message, dict):
                   continue
-              for part in message.get("parts") or []:
+              # V2 export: assistant messages carry content items; the
+              # message time span stands in for per-part timing.
+              duration = None
+              msg_time = message.get("time") if isinstance(message.get("time"), dict) else {}
+              start = msg_time.get("created")
+              end = msg_time.get("completed")
+              if isinstance(start, (int, float)) and isinstance(end, (int, float)) and end >= start:
+                  duration = round((end - start) / 1000)
+              for part in message.get("content") or message.get("parts") or []:
                   if not isinstance(part, dict):
                       continue
                   kind = part.get("type")
                   text = part.get("text")
                   if kind == "reasoning" and isinstance(text, str) and text.strip():
                       thinking = text.strip()
-                      duration = None
-                      part_time = part.get("time")
-                      if isinstance(part_time, dict):
-                          start = part_time.get("start")
-                          end = part_time.get("end")
-                          if isinstance(start, (int, float)) and isinstance(end, (int, float)) and end >= start:
-                              duration = round((end - start) / 1000)
                       value = thinking
                       thoughts.append({
-                          "text": value[:800] + ("…" if len(value) > 800 else ""),
+                          "text": value[:800] + ("." if len(value) > 800 else ""),
                           "duration_seconds": duration,
                       })
                   elif kind == "text" and isinstance(text, str) and text.strip():
                       last_text = text.strip()
                   elif kind == "tool":
-                      tool = part.get("tool") if isinstance(part.get("tool"), str) else "tool"
+                      tool = part.get("name") or part.get("tool")
+                      tool = tool if isinstance(tool, str) else "tool"
                       state = part.get("state") if isinstance(part.get("state"), dict) else {}
                       title = state.get("title") if isinstance(state.get("title"), str) else ""
+                      if not title and isinstance(state.get("input"), dict):
+                          for v in state["input"].values():
+                              if isinstance(v, str) and v.strip():
+                                  title = v.strip().splitlines()[0][:80]
+                                  break
                       activity = f"{tool}: {title}" if title else tool
+                      status = state.get("status")
+                      tools.append({
+                          "name": tool,
+                          "title": title[:80],
+                          "status": status if isinstance(status, str) else "",
+                      })
           if not thinking:
               thinking = last_text
           thought_count = len(thoughts)
+          tokens = None
+          info = data.get("info") if isinstance(data, dict) else None
+          raw_tokens = info.get("tokens") if isinstance(info, dict) else None
+          if isinstance(raw_tokens, dict):
+              def _n(v):
+                  return int(v) if isinstance(v, (int, float)) and v >= 0 else 0
+              tokens = {
+                  "input": _n(raw_tokens.get("input")),
+                  "output": _n(raw_tokens.get("output")),
+                  "reasoning": _n(raw_tokens.get("reasoning")),
+              }
           print(json.dumps({
               "elapsed_seconds": int(sys.argv[2]),
               "thoughts": thoughts[-20:],
               "thought_count": thought_count,
               "thinking": thinking[-1500:],
               "activity": activity,
+              "tools": tools[-40:],
+              "tokens": tokens,
           }, ensure_ascii=False))
           PY
             [ -s "$RUNNER_TEMP/live-snapshot.json" ] || return 0
@@ -355,6 +393,8 @@ jobs:
           git add -A
           git diff --cached --numstat -z --no-renames "$BASE_SHA" \
             > "$RUNNER_TEMP/changes.numstat"
+          git diff --cached --name-status -z --no-renames "$BASE_SHA" \
+            > "$RUNNER_TEMP/changes.namestatus"
           git diff --cached --binary "$BASE_SHA" > "$RUNNER_TEMP/changes.patch"
           # Write the fallback result now so the artifact still has per-file
           # counts and a usable summary if the message model times out.
@@ -362,7 +402,8 @@ jobs:
           python "$RUNNER_TEMP/slipcode_message.py" \
             --in "$RUNNER_TEMP/empty" \
             --out "$RUNNER_TEMP/message.json" \
-            --numstat "$RUNNER_TEMP/changes.numstat"
+            --numstat "$RUNNER_TEMP/changes.numstat" \
+            --name-status "$RUNNER_TEMP/changes.namestatus"
           rm -f "$RUNNER_TEMP/empty"
           wc -c "$RUNNER_TEMP/changes.patch"
 
@@ -377,6 +418,9 @@ jobs:
           GITHUB_ENV: /dev/null
           GITHUB_OUTPUT: /dev/null
           GITHUB_PATH: /dev/null
+          # Same non-interactive policy as the agent step: never stall on
+          # a question or permission prompt in CI.
+          OPENCODE_CONFIG_CONTENT: '{"permissions":[{"action":"question","resource":"*","effect":"deny"},{"action":"shell","resource":"git push *","effect":"deny"},{"action":"shell","resource":"sudo *","effect":"deny"},{"action":"read","resource":"*.env","effect":"deny"},{"action":"read","resource":"*.env.*","effect":"deny"},{"action":"read","resource":"*.env.example","effect":"allow"}]}'
         run: |
           set -uo pipefail
           out="$RUNNER_TEMP/message.json"
@@ -384,16 +428,17 @@ jobs:
             exit 0
           fi
           model="${SLIPCODE_MODEL:-opencode/big-pickle}"
-          variant="$(opencode models --verbose 2>/dev/null | python "$RUNNER_TEMP/slipcode_max_variant.py" "$model" || true)"
+          variant="$(curl -fsS https://models.dev/api.json 2>/dev/null | python "$RUNNER_TEMP/slipcode_max_variant.py" "$model" || true)"
           file="$RUNNER_TEMP/changes.patch"
           if [ "$(wc -c < "$file")" -gt 100000 ] || grep -q "GIT binary patch" "$file"; then
             git diff --cached --stat "$BASE_SHA" > "$RUNNER_TEMP/changes.stat"
             file="$RUNNER_TEMP/changes.stat"
           fi
-          args=(--title "slipcode message ${GITHUB_RUN_ID}" --model "$model" --file "$file")
+          model_ref="$model"
           if [ -n "$variant" ] && [ "$variant" != "-" ]; then
-            args+=(--variant "$variant")
+            model_ref="$model#$variant"
           fi
+          args=(--auto --title "slipcode message ${GITHUB_RUN_ID}" --model "$model_ref" --file "$file")
           prompt='The attached file describes a git change: a diff, or a diffstat when the change is too large or binary. Write the commit text and a short review summary for this change.
           Rules:
           - Describe only what the diff shows. Do not invent tests, commands, results, or user intent.
@@ -411,10 +456,11 @@ jobs:
             --in "$RUNNER_TEMP/message.raw" \
             --out "$out" \
             --numstat "$RUNNER_TEMP/changes.numstat" \
+            --name-status "$RUNNER_TEMP/changes.namestatus" \
             --fallback-subject "Apply SlipCode changes" \
             --fallback-body "Automated changes from SlipCode."
           rm -f "$RUNNER_TEMP/message.raw"
-          db="$(opencode db path 2>/dev/null || true)"
+          db="$(opencode debug paths db 2>/dev/null || true)"
           if [ -n "$db" ]; then
             rm -f "$db" "$db-wal" "$db-shm"
           fi

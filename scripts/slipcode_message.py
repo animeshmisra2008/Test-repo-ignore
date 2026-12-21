@@ -163,6 +163,27 @@ def read_numstat(path: str) -> list[dict[str, object]]:
     return files
 
 
+def read_name_status(path: str) -> dict[str, str]:
+    """Turn ``git diff --name-status -z --no-renames`` output into path -> letter."""
+    try:
+        raw = Path(path).read_bytes()
+    except OSError:
+        return {}
+
+    statuses: dict[str, str] = {}
+    for record in raw.split(b"\0"):
+        if not record:
+            continue
+        parts = record.split(b"\t", 1)
+        if len(parts) != 2:
+            continue
+        letter = parts[0].decode("utf-8", "replace").strip()[:1].upper()
+        path_text = parts[1].decode("utf-8", "replace").strip()
+        if letter and path_text:
+            statuses[path_text] = letter
+    return statuses
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--in", dest="input", required=True, help="raw model output")
@@ -172,6 +193,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--numstat",
         help="git diff --numstat -z --no-renames output for per-file line counts",
+    )
+    parser.add_argument(
+        "--name-status",
+        help="git diff --name-status -z --no-renames output for per-file A/M/D letters",
     )
     args = parser.parse_args(argv)
 
@@ -184,7 +209,14 @@ def main(argv: list[str] | None = None) -> int:
         raw, args.fallback_subject, args.fallback_body
     )
     if args.numstat:
-        result["files"] = read_numstat(args.numstat)
+        files = read_numstat(args.numstat)
+        if args.name_status:
+            statuses = read_name_status(args.name_status)
+            for record in files:
+                letter = statuses.get(str(record["path"]))
+                if letter:
+                    record["status"] = letter
+        result["files"] = files
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
