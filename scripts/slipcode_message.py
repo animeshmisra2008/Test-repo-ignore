@@ -113,15 +113,15 @@ def read_name_status(path: str) -> dict[str, str]:
     except OSError:
         return {}
 
+    # With -z git terminates both the status and the path with NUL; without
+    # it, status and path share a line separated by a tab. Normalizing tabs
+    # to NULs makes both shapes a flat sequence of (status, path) tokens.
+    tokens = [token.strip() for token in raw.replace(b"\t", b"\0").split(b"\0")]
+    tokens = [token for token in tokens if token]
     statuses: dict[str, str] = {}
-    for record in raw.split(b"\0"):
-        if not record:
-            continue
-        parts = record.split(b"\t", 1)
-        if len(parts) != 2:
-            continue
-        letter = parts[0].decode("utf-8", "replace").strip()[:1].upper()
-        path_text = parts[1].decode("utf-8", "replace").strip()
+    for index in range(0, len(tokens) - 1, 2):
+        letter = tokens[index].decode("utf-8", "replace")[:1].upper()
+        path_text = tokens[index + 1].decode("utf-8", "replace").strip()
         if letter and path_text:
             statuses[path_text] = letter
     return statuses
