@@ -1,0 +1,15 @@
+{
+  "subject": "Add new text file with single greeting line",
+  "body": "- Creates a new plain-text file containing one line of greeting text.\n- The file is added with standard 100644 permissions as a single-line addition.\n- No other files are modified in this diff.",
+  "done": "- Added a new text file to the repository.\n- Populated it with a single greeting line.",
+  "notDone": "- Nothing obvious from the diff.",
+  "next": "- Confirm the file name and location are intended.\n- Verify the single line is the expected content before merging.",
+  "files": [
+    {
+      "path": "slipcode-smoke-test.txt",
+      "additions": 1,
+      "deletions": 0,
+      "binary": false
+    }
+  ]
+}
