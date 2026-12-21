@@ -1,0 +1,5 @@
+{
+  "subject": "I'll create the file with exactly that one line.Let me verify the file",
+  "body": "I'll create the file with exactly that one line.Let me verify the file content and that nothing else changed.Done. Created `slipcode-smoke-test.txt` at the repository root containing exactly one line, `hello from slipcode` (with a trailing newline). `git status --short` shows no other changes.",
+  "files": []
+}
