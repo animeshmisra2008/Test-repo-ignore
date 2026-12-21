@@ -4,7 +4,7 @@ name: slipcode
 # repository. Bump it whenever any setup file changes (this workflow or the
 # scripts in scripts/), so an older setup is rejected instead of being
 # overwritten by an ambiguously older deployment.
-# slipcode-workflow-version: 10
+# slipcode-workflow-version: 11
 
 on:
   workflow_dispatch:
@@ -284,8 +284,10 @@ jobs:
           thinking = ""
           last_text = ""
           activity = ""
-          thoughts = []
-          tools = []
+          # One ordered timeline: reasoning and tool calls interleaved as
+          # they happened, so the website can replay the run in order.
+          events = []
+          thought_count = 0
           if isinstance(data, list):
               messages = data
           elif isinstance(data, dict):
@@ -311,8 +313,10 @@ jobs:
                   if kind == "reasoning" and isinstance(text, str) and text.strip():
                       thinking = text.strip()
                       value = thinking
-                      thoughts.append({
-                          "text": value[:800] + ("." if len(value) > 800 else ""),
+                      thought_count += 1
+                      events.append({
+                          "kind": "thought",
+                          "text": value[:800] + ("…" if len(value) > 800 else ""),
                           "duration_seconds": duration,
                       })
                   elif kind == "text" and isinstance(text, str) and text.strip():
@@ -329,14 +333,14 @@ jobs:
                                   break
                       activity = f"{tool}: {title}" if title else tool
                       status = state.get("status")
-                      tools.append({
+                      events.append({
+                          "kind": "tool",
                           "name": tool,
                           "title": title[:80],
                           "status": status if isinstance(status, str) else "",
                       })
           if not thinking:
               thinking = last_text
-          thought_count = len(thoughts)
           question = None
           question_path = os.environ.get("QUESTION_FILE", "")
           if question_path and os.path.isfile(question_path):
@@ -358,11 +362,10 @@ jobs:
               }
           payload = {
               "elapsed_seconds": int(sys.argv[2]),
-              "thoughts": thoughts[-20:],
+              "events": events[-80:],
               "thought_count": thought_count,
               "thinking": thinking[-1500:],
               "activity": activity,
-              "tools": tools[-40:],
               "tokens": tokens,
           }
           if question:
@@ -631,6 +634,9 @@ jobs:
             if [ -f "$message" ]; then
               cp "$message" ".slipcode/results/${GITHUB_RUN_ID}.json"
             fi
+            # Only the newest thought process is kept per repository: drop the
+            # previous ones before saving this run's.
+            find ".slipcode/thoughts" -type f ! -name "${GITHUB_RUN_ID}.sealed" -delete
             if [ -f "$RUNNER_TEMP/artifacts/live-snapshot.sealed" ]; then
               base64 -w0 "$RUNNER_TEMP/artifacts/live-snapshot.sealed" > ".slipcode/thoughts/${GITHUB_RUN_ID}.sealed"
             fi
