@@ -4,7 +4,7 @@ name: slipcode
 # repository. Bump it whenever any setup file changes (this workflow or the
 # scripts in scripts/), so an older setup is rejected instead of being
 # overwritten by an ambiguously older deployment.
-# slipcode-workflow-version: 9
+# slipcode-workflow-version: 10
 
 on:
   workflow_dispatch:
@@ -93,6 +93,8 @@ jobs:
             > "$RUNNER_TEMP/slipcode_max_variant.py"
           git show "origin/$DEFAULT_BRANCH:scripts/slipcode_message.py" \
             > "$RUNNER_TEMP/slipcode_message.py"
+          git show "origin/$DEFAULT_BRANCH:scripts/slipcode_agent.py" \
+            > "$RUNNER_TEMP/slipcode_agent.py"
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -146,18 +148,21 @@ jobs:
           GITHUB_ENV: /dev/null
           GITHUB_OUTPUT: /dev/null
           GITHUB_PATH: /dev/null
-          # Non-interactive policy: deny the question tool outright (no one
-          # can answer in CI), git push and sudo, and reads of .env files.
-          # Inline config outranks the target repo's own opencode.json;
-          # --auto approves every other permission request.
-          OPENCODE_CONFIG_CONTENT: '{"permissions":[{"action":"question","resource":"*","effect":"deny"},{"action":"shell","resource":"git push *","effect":"deny"},{"action":"shell","resource":"sudo *","effect":"deny"},{"action":"read","resource":"*.env","effect":"deny"},{"action":"read","resource":"*.env.*","effect":"deny"},{"action":"read","resource":"*.env.example","effect":"allow"}]}'
+          # The driver reads pending answers from the data branch and leaves
+          # these out of the agent's own environment.
+          GH_TOKEN: ${{ github.token }}
+          SLIPCODE_RUNNER_KEY: ${{ secrets.SLIPCODE_RUNNER_KEY }}
+          # Policy: git push, sudo, and reads of .env files are denied. The
+          # question tool is allowed but answered through the relay in
+          # slipcode_agent.py; inline config outranks the repo's own config.
+          OPENCODE_CONFIG_CONTENT: '{"permissions":[{"action":"shell","resource":"git push *","effect":"deny"},{"action":"shell","resource":"sudo *","effect":"deny"},{"action":"read","resource":"*.env","effect":"deny"},{"action":"read","resource":"*.env.*","effect":"deny"},{"action":"read","resource":"*.env.example","effect":"allow"}]}'
         run: |
           set -uo pipefail
           command -v opencode >/dev/null || { echo "opencode missing" >&2; exit 1; }
           [ -s "$RUNNER_TEMP/prompt.txt" ] || { echo "prompt missing" >&2; exit 1; }
-          # The agent runs unattended: never ask questions; assume instead
-          # and say so. The question tool is also denied by policy above.
-          printf '%s\n' "" "---" "Non-interactive run: no user can answer questions or approve prompts, and the question tool is disabled. Never ask questions. When something is ambiguous, choose the most reasonable interpretation, state the assumption in your final summary, and continue. If you are blocked, make the smallest safe change and explain what remains." >> "$RUNNER_TEMP/prompt.txt"
+          # Questions go to the website through the relay; keep them rare and
+          # useful. The relay answers with "proceed" after a timeout anyway.
+          printf '%s\n' "" "---" "Non-interactive run: you may ask at most two short questions with the question tool, only when you truly need a decision, and no answer may arrive. Otherwise choose the most reasonable interpretation, state the assumption in your final summary, and continue. If you are blocked, make the smallest safe change and explain what remains." >> "$RUNNER_TEMP/prompt.txt"
           # Free OpenCode models need no provider credentials. The highest
           # reasoning variant comes from the models.dev catalogue, the same
           # source the web client's model list uses.
@@ -171,15 +176,19 @@ jobs:
           fi
           model_ref="$model"
           if [ -n "$variant" ]; then model_ref="$model#$variant"; fi
-          args=(--auto --title "slipcode ${GITHUB_RUN_ID}" --model "$model_ref")
-          # Run in the background so the next step can publish live thinking
-          # snapshots while OpenCode works; that step waits for this pid and
-          # removes the prompt file afterwards. The wrapper records OpenCode's
-          # exit status so a failure after launch is not lost.
-          nohup bash -c '
-            opencode run "$@" > "$RUNNER_TEMP/agent.log" 2>&1
-            echo $? > "$RUNNER_TEMP/opencode.exit"
-          ' _ "${args[@]}" "$(cat "$RUNNER_TEMP/prompt.txt")" &
+          # The driver speaks ACP to OpenCode, relays questions, and records
+          # the exit status. It runs in the background so the next step can
+          # publish live thinking snapshots while OpenCode works; that step
+          # waits for this pid and removes the prompt file afterwards.
+          nohup python "$RUNNER_TEMP/slipcode_agent.py" run \
+            --prompt "$RUNNER_TEMP/prompt.txt" \
+            --model "$model_ref" \
+            --question-file "$RUNNER_TEMP/live-question.json" \
+            --exit-file "$RUNNER_TEMP/opencode.exit" \
+            --log "$RUNNER_TEMP/agent.log" \
+            --repo "$GITHUB_REPOSITORY" \
+            --run-id "$GITHUB_RUN_ID" \
+            > "$RUNNER_TEMP/agent.out" 2>&1 &
           echo $! > "$RUNNER_TEMP/opencode.pid"
 
       - name: Publish live thinking
@@ -189,6 +198,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ steps.base.outputs.sha }}
+          QUESTION_FILE: ${{ runner.temp }}/live-question.json
         run: |
           set -o pipefail
           # Best effort: seal the latest reasoning snapshot from the live
@@ -220,7 +230,8 @@ jobs:
           }
           cleanup_live() {
             rm -f "$RUNNER_TEMP/live-session.json" "$RUNNER_TEMP/live-snapshot.json" \
-              "$RUNNER_TEMP/live-payload.json" "$RUNNER_TEMP/live-user.pub"
+              "$RUNNER_TEMP/live-payload.json" "$RUNNER_TEMP/live-user.pub" \
+              "$RUNNER_TEMP/live-question.json"
             complete_check
           }
           trap cleanup_live EXIT
@@ -262,6 +273,7 @@ jobs:
             elapsed=$(( $(date +%s) - started ))
             python - "$RUNNER_TEMP/live-session.json" "$elapsed" > "$RUNNER_TEMP/live-snapshot.json" <<'PY'
           import json
+          import os
           import sys
 
           try:
@@ -325,6 +337,14 @@ jobs:
           if not thinking:
               thinking = last_text
           thought_count = len(thoughts)
+          question = None
+          question_path = os.environ.get("QUESTION_FILE", "")
+          if question_path and os.path.isfile(question_path):
+              try:
+                  with open(question_path, encoding="utf-8") as handle:
+                      question = json.load(handle)
+              except (OSError, ValueError):
+                  question = None
           tokens = None
           info = data.get("info") if isinstance(data, dict) else None
           raw_tokens = info.get("tokens") if isinstance(info, dict) else None
@@ -336,7 +356,7 @@ jobs:
                   "output": _n(raw_tokens.get("output")),
                   "reasoning": _n(raw_tokens.get("reasoning")),
               }
-          print(json.dumps({
+          payload = {
               "elapsed_seconds": int(sys.argv[2]),
               "thoughts": thoughts[-20:],
               "thought_count": thought_count,
@@ -344,7 +364,10 @@ jobs:
               "activity": activity,
               "tools": tools[-40:],
               "tokens": tokens,
-          }, ensure_ascii=False))
+          }
+          if question:
+              payload["question"] = question
+          print(json.dumps(payload, ensure_ascii=False))
           PY
             [ -s "$RUNNER_TEMP/live-snapshot.json" ] || return 0
             python "$RUNNER_TEMP/slipcode_seal.py" seal --key "$user_key" --in "$RUNNER_TEMP/live-snapshot.json" --out "$RUNNER_TEMP/live-snapshot.sealed" 2>/dev/null || return 0
