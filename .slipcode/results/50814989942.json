@@ -1,0 +1,15 @@
+{
+  "subject": "Change relay-test.txt from banana to apple",
+  "body": "- Replaces the only line in `relay-test.txt`, changing its value from `banana` to `apple`.\n- The file still ends without a trailing newline.",
+  "done": "- `relay-test.txt` now contains `apple` instead of `banana`.",
+  "notDone": "Nothing obvious from the diff.",
+  "next": "- Confirm `apple` is the intended value for this file.\n- Verify that the missing trailing newline is acceptable.",
+  "files": [
+    {
+      "path": "relay-test.txt",
+      "additions": 1,
+      "deletions": 1,
+      "binary": false
+    }
+  ]
+}
