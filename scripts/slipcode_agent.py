@@ -173,6 +173,32 @@ def read_answer_file(token: str, repo: str, run_id: str) -> str | None:
 # --------------------------------------------------------------------------
 
 
+def final_message(updates: list[dict[str, object]]) -> str:
+    """The last non-empty assistant message from ACP session/update events.
+
+    Chunks stream per message and carry a messageId; intermediate messages are
+    commentary, and the last one is the agent's conclusion.
+    """
+    messages: list[tuple[str, list[str]]] = []
+    for params in updates:
+        update = params.get("update")
+        if not isinstance(update, dict) or update.get("sessionUpdate") != "agent_message_chunk":
+            continue
+        content = update.get("content")
+        text = content.get("text") if isinstance(content, dict) else None
+        if not isinstance(text, str):
+            continue
+        message_id = str(update.get("messageId") or "")
+        if not messages or messages[-1][0] != message_id:
+            messages.append((message_id, []))
+        messages[-1][1].append(text)
+    for _, chunks in reversed(messages):
+        text = "".join(chunks).strip()
+        if text:
+            return text
+    return ""
+
+
 class Acp:
     """Minimal JSON-RPC client for `opencode acp` (NDJSON on stdin/stdout)."""
 
@@ -276,6 +302,10 @@ class Acp:
     def text_tail(self, limit: int = 1600) -> str:
         """The last streamed assistant text, for the step log."""
         return self.all_text()[-limit:]
+
+    def final_text(self) -> str:
+        """The last non-empty assistant message: the agent's conclusion."""
+        return final_message(self.updates)
 
     def close(self) -> None:
         self.closed = True
@@ -457,7 +487,7 @@ def run(args: argparse.Namespace) -> int:
     finally:
         # The agent's own closing message is SlipCode's result: no second
         # model call summarizes the diff. Keep the tail, at a line boundary.
-        conclusion = driver.all_text().strip()
+        conclusion = driver.final_text() or driver.all_text().strip()
         if len(conclusion) > args.conclusion_limit:
             conclusion = conclusion[-args.conclusion_limit :]
             cut = conclusion.find("\n")
