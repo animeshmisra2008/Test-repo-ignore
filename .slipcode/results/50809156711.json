@@ -1,0 +1,15 @@
+{
+  "subject": "Add a single-line text file",
+  "body": "- Creates a new plain-text file at the repository root.\n- The file contains one line with the word \"proceed\".\n- No other files or code paths are changed.",
+  "done": "- Adds a new text file.\n- Sets its content to the single word \"proceed\".",
+  "notDone": "Nothing obvious from the diff.",
+  "next": "- Confirm the new file and its content are intended for this change.\n- Check whether the file belongs in version control or should be excluded.",
+  "files": [
+    {
+      "path": "slipcode-question-test.txt",
+      "additions": 1,
+      "deletions": 0,
+      "binary": false
+    }
+  ]
+}
