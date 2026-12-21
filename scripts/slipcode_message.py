@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Normalize an AI-written result for SlipCode.
+"""Turn the agent's concluding message into SlipCode's result file.
 
-The model is asked for a JSON object with a one-line subject, a Markdown body,
-and three short reviewer sections (what changed, what was not done, what to
-check). Models sometimes wrap JSON in prose or code fences, so this script finds
-the first usable object, removes terminal control codes, redacts obvious
-credentials, and falls back to a generic result when parsing fails. It can also
-attach per-file line counts from ``git diff --numstat -z``.
+The agent already ends a run with its own summary of what it did, so no
+second model call is made. This script cleans that text, redacts obvious
+credentials, derives a commit subject from its first line, and attaches
+per-file line counts from ``git diff --numstat -z`` (plus A/M/D letters from
+``git diff --name-status -z``).
 """
 
 from __future__ import annotations
@@ -30,13 +29,9 @@ SECRET = re.compile(
 )
 
 SUBJECT_LIMIT = 72
-BODY_LIMIT = 4000
-SECTION_LIMIT = 2000
+BODY_LIMIT = 12000
 DEFAULT_SUBJECT = "Apply SlipCode changes"
 DEFAULT_BODY = "Automated changes from SlipCode."
-DEFAULT_DONE = "See the commit description and the files changed below."
-DEFAULT_NOT_DONE = "Nothing obvious from the diff."
-DEFAULT_NEXT = "Review the diff, run the checks you rely on, and merge when ready."
 
 
 def _clean(text: str) -> str:
@@ -49,80 +44,28 @@ def _redact(text: str) -> str:
     return SECRET.sub("[redacted]", text)
 
 
-def _subject(text: str) -> str:
-    text = " ".join(_clean(text).split())
-    text = text.strip("`'\"*# ").strip()
-    text = re.sub(r"^slipcode\s*[:\-]\s*", "", text, flags=re.I)
-    if re.fullmatch(r"(?:run|sealed transcript)\s+\d+", text, flags=re.I):
-        text = ""
-    if len(text) > SUBJECT_LIMIT:
-        text = text[:SUBJECT_LIMIT]
-        if " " in text:
-            text = text.rsplit(" ", 1)[0]
-        text = text.rstrip(" .,:;-")
-    return text or DEFAULT_SUBJECT
-
-
-def _body(text: str) -> str:
-    text = _clean(text)
+def conclusion(raw: str) -> str:
+    """The agent's message, cleaned and redacted, capped at BODY_LIMIT."""
+    text = _redact(_clean(raw))
     if len(text) > BODY_LIMIT:
         text = text[:BODY_LIMIT].rsplit("\n", 1)[0].rstrip()
     return text or DEFAULT_BODY
 
 
-def _section(text: str, fallback: str) -> str:
-    text = _clean(text)
-    if len(text) > SECTION_LIMIT:
-        text = text[:SECTION_LIMIT].rsplit("\n", 1)[0].rstrip()
-    return text or fallback
-
-
-def _find(raw: str) -> dict[str, object] | None:
-    raw = ANSI.sub("", raw)
-    decoder = json.JSONDecoder()
-    for index, char in enumerate(raw):
-        if char != "{":
+def subject(text: str) -> str:
+    """A commit subject from the first meaningful line of the conclusion."""
+    for line in text.splitlines():
+        line = " ".join(line.split())
+        line = line.strip("`'\"*#-> ").strip()
+        if not line:
             continue
-        try:
-            value, _ = decoder.raw_decode(raw[index:])
-        except json.JSONDecodeError:
-            continue
-        if isinstance(value, dict) and isinstance(value.get("subject"), str):
-            if value["subject"].strip():
-                return value
-    return None
-
-
-def normalize(
-    raw: str,
-    fallback_subject: str = DEFAULT_SUBJECT,
-    fallback_body: str = DEFAULT_BODY,
-) -> dict[str, str]:
-    data = _find(raw)
-    subject = data.get("subject") if data else ""
-    body = data.get("body") if data else ""
-    done = data.get("done") if data else ""
-    not_done = data.get("notDone") if data else ""
-    next_step = data.get("next") if data else ""
-    cleaned_body = _body(_redact(body) if isinstance(body, str) else fallback_body)
-    return {
-        "subject": _subject(
-            _redact(subject) if isinstance(subject, str) else fallback_subject
-        ),
-        "body": cleaned_body,
-        "done": _section(
-            _redact(done) if isinstance(done, str) else "",
-            cleaned_body if cleaned_body != DEFAULT_BODY else DEFAULT_DONE,
-        ),
-        "notDone": _section(
-            _redact(not_done) if isinstance(not_done, str) else "",
-            DEFAULT_NOT_DONE,
-        ),
-        "next": _section(
-            _redact(next_step) if isinstance(next_step, str) else "",
-            DEFAULT_NEXT,
-        ),
-    }
+        if len(line) > SUBJECT_LIMIT:
+            line = line[:SUBJECT_LIMIT]
+            if " " in line:
+                line = line.rsplit(" ", 1)[0]
+            line = line.rstrip(" .,:;-")
+        return line or DEFAULT_SUBJECT
+    return DEFAULT_SUBJECT
 
 
 def read_numstat(path: str) -> list[dict[str, object]]:
@@ -184,12 +127,35 @@ def read_name_status(path: str) -> dict[str, str]:
     return statuses
 
 
+def build(
+    raw: str,
+    fallback_subject: str = DEFAULT_SUBJECT,
+    numstat: str | None = None,
+    name_status: str | None = None,
+) -> dict[str, object]:
+    body = conclusion(raw)
+    cleaned = _redact(_clean(raw))
+    result: dict[str, object] = {
+        "subject": subject(cleaned) if cleaned else fallback_subject,
+        "body": body,
+    }
+    if numstat:
+        files = read_numstat(numstat)
+        if name_status:
+            statuses = read_name_status(name_status)
+            for record in files:
+                letter = statuses.get(str(record["path"]))
+                if letter:
+                    record["status"] = letter
+        result["files"] = files
+    return result
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--in", dest="input", required=True, help="raw model output")
-    parser.add_argument("--out", dest="output", required=True, help="message.json to write")
+    parser.add_argument("--conclusion", required=True, help="the agent's final message")
+    parser.add_argument("--out", required=True, help="message.json to write")
     parser.add_argument("--fallback-subject", default=DEFAULT_SUBJECT)
-    parser.add_argument("--fallback-body", default=DEFAULT_BODY)
     parser.add_argument(
         "--numstat",
         help="git diff --numstat -z --no-renames output for per-file line counts",
@@ -201,23 +167,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        raw = Path(args.input).read_text(encoding="utf-8", errors="replace")
+        raw = Path(args.conclusion).read_text(encoding="utf-8", errors="replace")
     except OSError:
         raw = ""
 
-    result: dict[str, object] = normalize(
-        raw, args.fallback_subject, args.fallback_body
-    )
-    if args.numstat:
-        files = read_numstat(args.numstat)
-        if args.name_status:
-            statuses = read_name_status(args.name_status)
-            for record in files:
-                letter = statuses.get(str(record["path"]))
-                if letter:
-                    record["status"] = letter
-        result["files"] = files
-    output = Path(args.output)
+    result = build(raw, args.fallback_subject, args.numstat, args.name_status)
+    output = Path(args.out)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return 0

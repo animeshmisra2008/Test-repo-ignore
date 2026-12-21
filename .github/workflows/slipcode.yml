@@ -4,7 +4,7 @@ name: slipcode
 # repository. Bump it whenever any setup file changes (this workflow or the
 # scripts in scripts/), so an older setup is rejected instead of being
 # overwritten by an ambiguously older deployment.
-# slipcode-workflow-version: 11
+# slipcode-workflow-version: 12
 
 on:
   workflow_dispatch:
@@ -184,6 +184,7 @@ jobs:
             --prompt "$RUNNER_TEMP/prompt.txt" \
             --model "$model_ref" \
             --question-file "$RUNNER_TEMP/live-question.json" \
+            --conclusion-file "$RUNNER_TEMP/agent-conclusion.md" \
             --exit-file "$RUNNER_TEMP/opencode.exit" \
             --log "$RUNNER_TEMP/agent.log" \
             --repo "$GITHUB_REPOSITORY" \
@@ -316,7 +317,7 @@ jobs:
                       thought_count += 1
                       events.append({
                           "kind": "thought",
-                          "text": value[:800] + ("…" if len(value) > 800 else ""),
+                          "text": value[:800] + ("." if len(value) > 800 else ""),
                           "duration_seconds": duration,
                       })
                   elif kind == "text" and isinstance(text, str) and text.strip():
@@ -422,70 +423,17 @@ jobs:
           git diff --cached --name-status -z --no-renames "$BASE_SHA" \
             > "$RUNNER_TEMP/changes.namestatus"
           git diff --cached --binary "$BASE_SHA" > "$RUNNER_TEMP/changes.patch"
-          # Write the fallback result now so the artifact still has per-file
-          # counts and a usable summary if the message model times out.
-          : > "$RUNNER_TEMP/empty"
+          # The result is the agent's own concluding message, redacted and
+          # paired with per-file counts; no second model call is made.
           python "$RUNNER_TEMP/slipcode_message.py" \
-            --in "$RUNNER_TEMP/empty" \
+            --conclusion "$RUNNER_TEMP/agent-conclusion.md" \
             --out "$RUNNER_TEMP/message.json" \
             --numstat "$RUNNER_TEMP/changes.numstat" \
             --name-status "$RUNNER_TEMP/changes.namestatus"
-          rm -f "$RUNNER_TEMP/empty"
+          rm -f "$RUNNER_TEMP/agent-conclusion.md"
           wc -c "$RUNNER_TEMP/changes.patch"
-
-      - name: Write the commit message
-        continue-on-error: true
-        timeout-minutes: 5
-        env:
-          BASE_SHA: ${{ steps.base.outputs.sha }}
-          SLIPCODE_MODEL: ${{ inputs.model }}
-          NO_COLOR: "1"
-          GITHUB_STEP_SUMMARY: /dev/null
-          GITHUB_ENV: /dev/null
-          GITHUB_OUTPUT: /dev/null
-          GITHUB_PATH: /dev/null
-          # Same non-interactive policy as the agent step: never stall on
-          # a question or permission prompt in CI.
-          OPENCODE_CONFIG_CONTENT: '{"permissions":[{"action":"question","resource":"*","effect":"deny"},{"action":"shell","resource":"git push *","effect":"deny"},{"action":"shell","resource":"sudo *","effect":"deny"},{"action":"read","resource":"*.env","effect":"deny"},{"action":"read","resource":"*.env.*","effect":"deny"},{"action":"read","resource":"*.env.example","effect":"allow"}]}'
-        run: |
-          set -uo pipefail
-          out="$RUNNER_TEMP/message.json"
-          if [ ! -s "$RUNNER_TEMP/changes.patch" ]; then
-            exit 0
-          fi
-          model="${SLIPCODE_MODEL:-opencode/big-pickle}"
-          variant="$(curl -fsS https://models.dev/api.json 2>/dev/null | python "$RUNNER_TEMP/slipcode_max_variant.py" "$model" || true)"
-          file="$RUNNER_TEMP/changes.patch"
-          if [ "$(wc -c < "$file")" -gt 100000 ] || grep -q "GIT binary patch" "$file"; then
-            git diff --cached --stat "$BASE_SHA" > "$RUNNER_TEMP/changes.stat"
-            file="$RUNNER_TEMP/changes.stat"
-          fi
-          model_ref="$model"
-          if [ -n "$variant" ] && [ "$variant" != "-" ]; then
-            model_ref="$model#$variant"
-          fi
-          args=(--auto --title "slipcode message ${GITHUB_RUN_ID}" --model "$model_ref" --file "$file")
-          prompt='The attached file describes a git change: a diff, or a diffstat when the change is too large or binary. Write the commit text and a short review summary for this change.
-          Rules:
-          - Describe only what the diff shows. Do not invent tests, commands, results, or user intent.
-          - Never mention the original task, prompt, transcript, SlipCode, or a run ID.
-          - Do not repeat secrets, tokens, keys, passwords, or credentials; redact them.
-          - If the diff does not support a claim about what is missing, say "Nothing obvious from the diff."
-          - Return JSON only, no code fences, with exactly these five string fields:
-            {"subject": "one imperative line, at most 72 characters",
-             "body": "commit description: 2-4 short Markdown paragraphs or bullets, at most 3000 characters",
-             "done": "what this diff changes, in plain language; 1-3 short bullets",
-             "notDone": "what this diff leaves out, could not complete, or does not verify; only what the diff supports; 1-3 short bullets",
-             "next": "what the reviewer should check or do before merging; 1-3 short bullets"}'
-          opencode run "${args[@]}" "$prompt" > "$RUNNER_TEMP/message.raw" 2>&1 || true
-          python "$RUNNER_TEMP/slipcode_message.py" \
-            --in "$RUNNER_TEMP/message.raw" \
-            --out "$out" \
-            --numstat "$RUNNER_TEMP/changes.numstat" \
-            --name-status "$RUNNER_TEMP/changes.namestatus" \
-            --fallback-subject "Apply SlipCode changes" \
-            --fallback-body "Automated changes from SlipCode."
-          rm -f "$RUNNER_TEMP/message.raw"
+          # Drop the OpenCode data (session transcripts live in the database
+          # in plaintext) now that the run is over.
           db="$(opencode debug paths db 2>/dev/null || true)"
           if [ -n "$db" ]; then
             rm -f "$db" "$db-wal" "$db-shm"

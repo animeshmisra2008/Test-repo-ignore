@@ -260,8 +260,8 @@ class Acp:
                 raise DriverError(f"{method} failed: {error.get('message') or error}")
             return message.get("result")
 
-    def text_tail(self, limit: int = 1600) -> str:
-        """The last streamed assistant text, for the step log."""
+    def all_text(self) -> str:
+        """Every streamed assistant text chunk, in order."""
         chunks: list[str] = []
         for params in self.updates:
             update = params.get("update")
@@ -271,7 +271,11 @@ class Acp:
                 content = update.get("content")
                 if isinstance(content, dict) and isinstance(content.get("text"), str):
                     chunks.append(content["text"])
-        return "".join(chunks)[-limit:]
+        return "".join(chunks)
+
+    def text_tail(self, limit: int = 1600) -> str:
+        """The last streamed assistant text, for the step log."""
+        return self.all_text()[-limit:]
 
     def close(self) -> None:
         self.closed = True
@@ -451,6 +455,15 @@ def run(args: argparse.Namespace) -> int:
             print(tail, flush=True)
         return 0 if stop == "end_turn" else 1
     finally:
+        # The agent's own closing message is SlipCode's result: no second
+        # model call summarizes the diff. Keep the tail, at a line boundary.
+        conclusion = driver.all_text().strip()
+        if len(conclusion) > args.conclusion_limit:
+            conclusion = conclusion[-args.conclusion_limit :]
+            cut = conclusion.find("\n")
+            if cut != -1:
+                conclusion = conclusion[cut + 1 :]
+        Path(args.conclusion_file).write_text(conclusion + "\n" if conclusion else "", encoding="utf-8")
         write_question(question_file, None)
         driver.close()
 
@@ -462,6 +475,8 @@ def main(argv: list[str] | None = None) -> int:
     run_cmd.add_argument("--prompt", required=True)
     run_cmd.add_argument("--model", required=True, help="provider/model or provider/model#variant")
     run_cmd.add_argument("--question-file", required=True)
+    run_cmd.add_argument("--conclusion-file", required=True)
+    run_cmd.add_argument("--conclusion-limit", type=int, default=12000)
     run_cmd.add_argument("--exit-file", required=True)
     run_cmd.add_argument("--log", required=True)
     run_cmd.add_argument("--repo", required=True, help="owner/name for answer polling")
