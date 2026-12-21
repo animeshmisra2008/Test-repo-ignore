@@ -1,0 +1,15 @@
+{
+  "subject": "Add relay-test.txt containing a single word",
+  "body": "- Adds a new file `relay-test.txt` at the repository root with mode 100644.\n- The file contains the single line `banana` and has no trailing newline.",
+  "done": "- Created `relay-test.txt` with the content `banana` (no newline at end of file).",
+  "notDone": "- Nothing obvious from the diff.",
+  "next": "- Confirm the filename and its single-word content are intended.",
+  "files": [
+    {
+      "path": "relay-test.txt",
+      "additions": 1,
+      "deletions": 0,
+      "binary": false
+    }
+  ]
+}
