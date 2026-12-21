@@ -1,9 +1,10 @@
 name: slipcode
 
-# The web client checks this marker before dispatching. Bump it when the
-# workflow contract changes (branches, artifacts, or step names the client
-# shows) so an older workflow is rejected.
-# slipcode-workflow-version: 4
+# The web client checks this marker before dispatching and before updating a
+# repository. Bump it whenever any setup file changes (this workflow or the
+# scripts in scripts/), so an older setup is rejected instead of being
+# overwritten by an ambiguously older deployment.
+# slipcode-workflow-version: 7
 
 on:
   workflow_dispatch:
@@ -41,6 +42,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+      checks: write
     steps:
       - name: Get the latest code
         uses: actions/checkout@v7
@@ -103,6 +105,22 @@ jobs:
           python -m pip install --disable-pip-version-check pynacl==1.6.2
           npm install -g opencode-ai@1.19.6
 
+      - name: Start live thinking
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -uo pipefail
+          # Best effort: live snapshots ride on a dedicated check run joined
+          # to the dispatched commit. Any failure just disables the feature.
+          : > "$RUNNER_TEMP/slipcode-check-id"
+          payload="$(python -c 'import json,sys; print(json.dumps({"name": "SlipCode live thinking", "head_sha": sys.argv[1], "status": "in_progress"}))' "$HEAD_SHA" 2>/dev/null)" || exit 0
+          [ -n "$payload" ] || exit 0
+          response="$(curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" -H "Content-Type: application/json" --data "$payload" "https://api.github.com/repos/${GITHUB_REPOSITORY}/check-runs" 2>/dev/null)" || exit 0
+          check_id="$(printf '%s' "$response" | python -c 'import json,sys; print(json.load(sys.stdin).get("id", ""))' 2>/dev/null || true)"
+          printf '%s' "$check_id" > "$RUNNER_TEMP/slipcode-check-id"
+          exit 0
+
       - name: Unseal your prompt
         env:
           SLIPCODE_RUNNER_KEY: ${{ secrets.SLIPCODE_RUNNER_KEY }}
@@ -134,7 +152,7 @@ jobs:
           [ -s "$RUNNER_TEMP/prompt.txt" ] || { echo "prompt missing" >&2; exit 1; }
           # Free OpenCode models need no provider credentials.
           model="${SLIPCODE_MODEL:-opencode/big-pickle}"
-          variant="$(opencode models --verbose | python "$RUNNER_TEMP/slipcode_max_variant.py" "$model")"
+          variant="$(opencode models --refresh --verbose | python "$RUNNER_TEMP/slipcode_max_variant.py" "$model")"
           if [ "$variant" = "-" ]; then
             variant=""
           elif [ -z "$variant" ]; then
@@ -143,39 +161,75 @@ jobs:
           fi
           args=(--auto --title "slipcode ${GITHUB_RUN_ID}" --model "$model")
           if [ -n "$variant" ]; then args+=(--variant "$variant"); fi
-          opencode run "${args[@]}" "$(cat "$RUNNER_TEMP/prompt.txt")" \
-            > "$RUNNER_TEMP/agent.log" 2>&1 || true
-          rm -f "$RUNNER_TEMP/prompt.txt"
+          # Run in the background so the next step can publish live thinking
+          # snapshots while OpenCode works; that step waits for this pid and
+          # removes the prompt file afterwards. The wrapper records OpenCode's
+          # exit status so a failure after launch is not lost.
+          nohup bash -c '
+            opencode run "$@" > "$RUNNER_TEMP/agent.log" 2>&1
+            echo $? > "$RUNNER_TEMP/opencode.exit"
+          ' _ "${args[@]}" "$(cat "$RUNNER_TEMP/prompt.txt")" &
+          echo $! > "$RUNNER_TEMP/opencode.pid"
 
-      - name: Seal your transcript
+      - name: Publish live thinking
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 45
         env:
+          GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ steps.base.outputs.sha }}
         run: |
-          set -euo pipefail
-          umask 077
-          trap 'rm -f "$RUNNER_TEMP/user.pub" "$RUNNER_TEMP/slipcode_seal.py"' EXIT
-          # Read the key from the pre-agent tree, never from files the agent
-          # could have rewritten. The sealing code came from the default branch.
+          set -o pipefail
+          # Best effort: seal the latest reasoning snapshot from the live
+          # session and publish it as check-run output for the website. The
+          # agent process was launched without GH_TOKEN in its environment.
+          pid="$(cat "$RUNNER_TEMP/opencode.pid" 2>/dev/null || true)"
+          check_id="$(cat "$RUNNER_TEMP/slipcode-check-id" 2>/dev/null || true)"
+
+          # Complete the informational check run when this step ends, using
+          # OpenCode's exit status. Without this it would stay in progress.
+          complete_check() {
+            [ -n "${check_id:-}" ] || return 0
+            code="$(cat "$RUNNER_TEMP/opencode.exit" 2>/dev/null || true)"
+            if [ -z "$code" ]; then
+              conclusion="neutral"
+            elif [ "$code" = "0" ]; then
+              conclusion="success"
+            else
+              conclusion="failure"
+            fi
+            curl -sS -X PATCH \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              -H "Content-Type: application/json" \
+              --data "{\"status\":\"completed\",\"conclusion\":\"$conclusion\"}" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/check-runs/$check_id" \
+              >/dev/null 2>&1 || true
+          }
+          cleanup_live() {
+            rm -f "$RUNNER_TEMP/live-session.json" "$RUNNER_TEMP/live-snapshot.json" \
+              "$RUNNER_TEMP/live-payload.json" "$RUNNER_TEMP/live-user.pub"
+            complete_check
+          }
+          trap cleanup_live EXIT
+
+          [ -n "$pid" ] || exit 0
           user_key=""
           for path in .github/slipcode/user.pub .slipcode/user.pub; do
             if git cat-file -e "$BASE_SHA:$path" 2>/dev/null; then
-              git show "$BASE_SHA:$path" > "$RUNNER_TEMP/user.pub"
-              user_key="$RUNNER_TEMP/user.pub"
+              git show "$BASE_SHA:$path" > "$RUNNER_TEMP/live-user.pub"
+              user_key="$RUNNER_TEMP/live-user.pub"
               break
             fi
           done
-          if [ -z "$user_key" ]; then
-            echo "no user public key at .github/slipcode/user.pub or .slipcode/user.pub" >&2
-            exit 1
-          fi
-          data="${XDG_DATA_HOME:-$HOME/.local/share}/opencode"
-          db="$(opencode db path)"
-          if [ ! -f "$db" ]; then
-            echo "no session database at $db" >&2
-            exit 1
-          fi
-          title="slipcode ${GITHUB_RUN_ID}"
-          session="$(python - "$db" "$title" <<'PY'
+          started="$(date +%s)"
+          publish_snapshot() {
+            [ -n "$check_id" ] || return 0
+            [ -n "$user_key" ] || return 0
+            db="$(opencode db path 2>/dev/null || true)"
+            [ -f "$db" ] || return 0
+            session="$(python - "$db" "slipcode ${GITHUB_RUN_ID}" <<'PY'
           import sqlite3
           import sys
 
@@ -192,21 +246,90 @@ jobs:
           print(row[0] if row else "")
           PY
           )"
-          if [ -z "$session" ]; then
-            echo "no session recorded in $db" >&2
-            exit 1
-          fi
-          mkdir -p "$RUNNER_TEMP/tx"
-          opencode export "$session" > "$RUNNER_TEMP/tx/session.json"
-          cp "$RUNNER_TEMP/agent.log" "$RUNNER_TEMP/tx/agent.log"
-          tar -czf "$RUNNER_TEMP/transcript.tgz" -C "$RUNNER_TEMP/tx" .
-          python "$RUNNER_TEMP/slipcode_seal.py" seal \
-            --key "$user_key" \
-            --in "$RUNNER_TEMP/transcript.tgz" \
-            --out "$RUNNER_TEMP/transcript.sealed"
-          rm -rf "$RUNNER_TEMP/tx" "$RUNNER_TEMP/transcript.tgz" "$RUNNER_TEMP/agent.log"
-          rm -f "$db" "$db-wal" "$db-shm"
-          rm -rf "$data"
+            [ -n "$session" ] || return 0
+            timeout 10 opencode export "$session" > "$RUNNER_TEMP/live-session.json" 2>/dev/null || return 0
+            elapsed=$(( $(date +%s) - started ))
+            python - "$RUNNER_TEMP/live-session.json" "$elapsed" > "$RUNNER_TEMP/live-snapshot.json" <<'PY'
+          import json
+          import sys
+
+          try:
+              with open(sys.argv[1], encoding="utf-8") as handle:
+                  data = json.load(handle)
+          except Exception:
+              data = {}
+          thinking = ""
+          last_text = ""
+          activity = ""
+          thoughts = []
+          if isinstance(data, list):
+              messages = data
+          elif isinstance(data, dict):
+              messages = data.get("messages") or data.get("message") or []
+          else:
+              messages = None
+          for message in messages or []:
+              if not isinstance(message, dict):
+                  continue
+              for part in message.get("parts") or []:
+                  if not isinstance(part, dict):
+                      continue
+                  kind = part.get("type")
+                  text = part.get("text")
+                  if kind == "reasoning" and isinstance(text, str) and text.strip():
+                      thinking = text.strip()
+                      duration = None
+                      part_time = part.get("time")
+                      if isinstance(part_time, dict):
+                          start = part_time.get("start")
+                          end = part_time.get("end")
+                          if isinstance(start, (int, float)) and isinstance(end, (int, float)) and end >= start:
+                              duration = round((end - start) / 1000)
+                      value = thinking
+                      thoughts.append({
+                          "text": value[:800] + ("…" if len(value) > 800 else ""),
+                          "duration_seconds": duration,
+                      })
+                  elif kind == "text" and isinstance(text, str) and text.strip():
+                      last_text = text.strip()
+                  elif kind == "tool":
+                      tool = part.get("tool") if isinstance(part.get("tool"), str) else "tool"
+                      state = part.get("state") if isinstance(part.get("state"), dict) else {}
+                      title = state.get("title") if isinstance(state.get("title"), str) else ""
+                      activity = f"{tool}: {title}" if title else tool
+          if not thinking:
+              thinking = last_text
+          thought_count = len(thoughts)
+          print(json.dumps({
+              "elapsed_seconds": int(sys.argv[2]),
+              "thoughts": thoughts[-20:],
+              "thought_count": thought_count,
+              "thinking": thinking[-1500:],
+              "activity": activity,
+          }, ensure_ascii=False))
+          PY
+            [ -s "$RUNNER_TEMP/live-snapshot.json" ] || return 0
+            python "$RUNNER_TEMP/slipcode_seal.py" seal --key "$user_key" --in "$RUNNER_TEMP/live-snapshot.json" --out "$RUNNER_TEMP/live-snapshot.sealed" 2>/dev/null || return 0
+            python - "$RUNNER_TEMP/live-snapshot.sealed" > "$RUNNER_TEMP/live-payload.json" <<'PY'
+          import base64
+          import json
+          import sys
+
+          with open(sys.argv[1], "rb") as handle:
+              sealed = handle.read()
+          print(json.dumps({"output": {"title": "SlipCode thinking", "summary": "Live reasoning snapshot", "text": base64.b64encode(sealed).decode()}}))
+          PY
+            curl -sS -X PATCH -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" -H "Content-Type: application/json" --data-binary @"$RUNNER_TEMP/live-payload.json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/check-runs/$check_id" >/dev/null 2>&1 || true
+            rm -f "$RUNNER_TEMP/live-session.json" "$RUNNER_TEMP/live-snapshot.json" \
+              "$RUNNER_TEMP/live-payload.json"
+          }
+          while kill -0 "$pid" 2>/dev/null; do
+            publish_snapshot || true
+            sleep 5
+          done
+          publish_snapshot || true
+          rm -f "$RUNNER_TEMP/prompt.txt"
+          exit 0
 
       - name: Collect the changes
         env:
@@ -216,8 +339,7 @@ jobs:
           # Ignore any index or commit the model made; the patch is the final
           # working tree relative to the trusted base.
           git reset --quiet "$BASE_SHA"
-          # Never let model output rewrite the public keys. The transcript was
-          # sealed with the pre-agent copy above.
+          # Never let model output rewrite the public keys.
           for path in \
             .github/slipcode/user.pub \
             .github/slipcode/runner.pub \
@@ -304,14 +426,24 @@ jobs:
           name: slipcode-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/changes.patch
-            ${{ runner.temp }}/transcript.sealed
+            ${{ runner.temp }}/live-snapshot.sealed
             ${{ runner.temp }}/message.json
           retention-days: 7
           if-no-files-found: error
 
+      - name: Check the agent result
+        run: |
+          set -uo pipefail
+          code="$(cat "$RUNNER_TEMP/opencode.exit" 2>/dev/null || echo missing)"
+          if [ "$code" != "0" ]; then
+            echo "OpenCode exited with status $code." >&2
+            exit 1
+          fi
+
   publish:
     name: Publish for review
     needs: agent
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -359,8 +491,7 @@ jobs:
             body="$(cat "$RUNNER_TEMP/commit-body")"
           fi
           branch="slipcode/work"
-          log="slipcode/transcripts"
-          log_dir="runs/${GITHUB_RUN_ID}"
+          data="slipcode/data"
           marker="SlipCode-Run: ${GITHUB_RUN_ID}"
           patch="$RUNNER_TEMP/artifacts/changes.patch"
           git config user.name "${AUTHOR_NAME:-slipcode[bot]}"
@@ -418,38 +549,39 @@ jobs:
             fi
           done
 
-          if git ls-remote --exit-code --heads origin "$log" >/dev/null 2>&1; then
-            git fetch --depth=1 origin "$log"
-            git switch -c "$log" FETCH_HEAD
+          if git ls-remote --exit-code --heads origin "$data" >/dev/null 2>&1; then
+            git fetch --depth=1 origin "$data"
+            git switch -c "$data" FETCH_HEAD
           else
-            git switch --orphan "$log"
+            git switch --orphan "$data"
             git rm -rf . >/dev/null 2>&1 || true
           fi
 
-          write_log() {
-            mkdir -p "$log_dir"
-            cp "$RUNNER_TEMP/artifacts/transcript.sealed" "$log_dir/transcript.sealed"
-            rm -f "$log_dir/message.json"
+          write_data() {
+            mkdir -p ".slipcode/results" ".slipcode/thoughts"
             if [ -f "$message" ]; then
-              cp "$message" "$log_dir/message.json"
+              cp "$message" ".slipcode/results/${GITHUB_RUN_ID}.json"
             fi
-            git add "$log_dir"
+            if [ -f "$RUNNER_TEMP/artifacts/live-snapshot.sealed" ]; then
+              base64 -w0 "$RUNNER_TEMP/artifacts/live-snapshot.sealed" > ".slipcode/thoughts/${GITHUB_RUN_ID}.sealed"
+            fi
+            git add ".slipcode/results" ".slipcode/thoughts"
             if git diff --cached --quiet; then
               return 0
             fi
-            git commit -m "Add sealed transcript" -m "Run ${GITHUB_RUN_ID}"
+            git commit -m "Add run history" -m "Run ${GITHUB_RUN_ID}"
           }
 
-          write_log
+          write_data
           for attempt in 1 2 3; do
-            if git push origin "$log"; then
+            if git push origin "$data"; then
               break
             fi
             if [ "$attempt" = "3" ]; then
-              echo "could not push $log after 3 attempts" >&2
+              echo "could not push $data after 3 attempts" >&2
               exit 1
             fi
-            git fetch --depth=1 origin "$log"
-            git switch -C "$log" FETCH_HEAD
-            write_log
+            git fetch --depth=1 origin "$data"
+            git switch -C "$data" FETCH_HEAD
+            write_data
           done
