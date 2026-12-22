@@ -1,0 +1,14 @@
+{
+  "subject": "Add review-e2e-4.txt",
+  "body": "Created `review-e2e-4.txt` at the repository root with the following content:\n\n```text\nreviewed live a fourth time\n```\n\nAssumption: the repository root is `/home/runner/work/Test-repo-ignore/Test-repo-ignore` (the current working directory).",
+  "commitBody": "Created `review-e2e-4.txt` at the repository root with the following content:\n\n```text\nreviewed live a fourth time\n```\n\nAssumption: the repository root is `Test-repo-ignore` (the current working directory).",
+  "files": [
+    {
+      "path": "review-e2e-4.txt",
+      "additions": 1,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    }
+  ]
+}
