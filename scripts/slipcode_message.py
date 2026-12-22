@@ -32,8 +32,12 @@ SECRET = re.compile(
 
 SUBJECT_LIMIT = 72
 BODY_LIMIT = 12000
-DEFAULT_SUBJECT = "Apply SlipCode changes"
-DEFAULT_BODY = "Automated changes from SlipCode."
+DEFAULT_SUBJECT = "Apply changes"
+DEFAULT_BODY = "Automated changes."
+# The brand stays out of commit messages. File names such as
+# "slipcode_seal.py" and branch names such as "slipcode/work" are
+# identifiers, not prose, and are left alone.
+BRAND = re.compile(r"(?i)\bslipcode\b(['']s)?(?![-\w./])")
 PATH = re.compile(r"(?:[A-Za-z]:)?(?:[\\/][\w.-]+){2,}[\\/]?")
 
 
@@ -47,9 +51,26 @@ def _redact(text: str) -> str:
     return SECRET.sub("[redacted]", text)
 
 
+def _scrub_brand(text: str) -> str:
+    def repl(match: re.Match[str]) -> str:
+        possessive = bool(match.group(1))
+        at_sentence_start = match.start() == 0 or text[match.start() - 2 : match.start()] in (
+            ". ",
+            "\n",
+        )
+        word = "The agent" if at_sentence_start else "the agent"
+        return word + ("'s" if possessive else "")
+
+    return BRAND.sub(repl, text)
+
+
+def _prepare(text: str) -> str:
+    return _scrub_brand(_redact(_clean(text)))
+
+
 def conclusion(raw: str) -> str:
     """The agent's message, cleaned and redacted, capped at BODY_LIMIT."""
-    text = _redact(_clean(raw))
+    text = _prepare(raw)
     if len(text) > BODY_LIMIT:
         text = text[:BODY_LIMIT].rsplit("\n", 1)[0].rstrip()
     return text or DEFAULT_BODY
@@ -213,7 +234,7 @@ def build(
     name_status: str | None = None,
 ) -> dict[str, object]:
     body = conclusion(raw)
-    cleaned = _redact(_clean(raw))
+    cleaned = _prepare(raw)
     files: list[dict[str, object]] = []
     if numstat:
         files = read_numstat(numstat)
