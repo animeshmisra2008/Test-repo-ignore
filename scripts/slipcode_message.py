@@ -3,8 +3,10 @@
 
 The agent already ends a run with its own summary of what it did, so no
 second model call is made. This script cleans that text, redacts obvious
-credentials, derives a commit subject from its first line, and attaches
-per-file line counts from ``git diff --numstat -z`` (plus A/M/D letters from
+credentials, derives a developer-style commit message from it (a subject
+summarizing the changes, then the conclusion as the body without the
+duplicated opening line), and attaches per-file line counts from
+``git diff --numstat -z`` (plus A/M/D letters from
 ``git diff --name-status -z``).
 """
 
@@ -32,6 +34,7 @@ SUBJECT_LIMIT = 72
 BODY_LIMIT = 12000
 DEFAULT_SUBJECT = "Apply SlipCode changes"
 DEFAULT_BODY = "Automated changes from SlipCode."
+PATH = re.compile(r"(?:[A-Za-z]:)?(?:[\\/][\w.-]+){2,}[\\/]?")
 
 
 def _clean(text: str) -> str:
@@ -52,20 +55,96 @@ def conclusion(raw: str) -> str:
     return text or DEFAULT_BODY
 
 
-def subject(text: str) -> str:
-    """A commit subject from the first meaningful line of the conclusion."""
+def _shorten_paths(text: str) -> str:
+    """Keep only the last segment of absolute paths, so a runner path does
+    not push the rest of a subject out of view."""
+
+    def repl(match: re.Match[str]) -> str:
+        base = re.split(r"[\\/]", match.group(0).rstrip("\\/"))[-1]
+        return base or match.group(0)
+
+    return PATH.sub(repl, text)
+
+
+def _first_sentence(text: str) -> str:
+    """The first sentence of the first non-empty line, markers stripped.
+
+    A terminator only counts at whitespace or end of line, so dots inside
+    file names and versions (``numbers.txt``, ``v1.2.3``) do not end it.
+    """
     for line in text.splitlines():
-        line = " ".join(line.split())
-        line = line.strip("`'\"*#-> ").strip()
-        if not line:
+        line = line.strip()
+        if not line or line.startswith("#"):
             continue
-        if len(line) > SUBJECT_LIMIT:
-            line = line[:SUBJECT_LIMIT]
-            if " " in line:
-                line = line.rsplit(" ", 1)[0]
-            line = line.rstrip(" .,:;-")
-        return line or DEFAULT_SUBJECT
+        match = re.search(r"[.!?](?=\s|$)", line)
+        sentence = line[: match.end()] if match else line
+        sentence = sentence.lstrip("-* ").strip()
+        return sentence.rstrip(".!?").strip()
+    return ""
+
+
+def _subject_from_files(files: list[dict[str, object]]) -> str:
+    """An imperative subject naming the changes, e.g. ``Add README.md`` or
+    ``Update parser.ts, config.ts and 2 more files``."""
+    if not files:
+        return ""
+    statuses = {str(record.get("status", "M")) for record in files}
+    if statuses == {"A"}:
+        verb = "Add"
+    elif statuses == {"D"}:
+        verb = "Remove"
+    else:
+        verb = "Update"
+    names = [str(record["path"]).replace("\\", "/").rstrip("/").split("/")[-1] for record in files]
+    if len(names) == 1:
+        listing = names[0]
+    elif len(names) == 2:
+        listing = f"{names[0]} and {names[1]}"
+    else:
+        listing = f"{names[0]}, {names[1]} and {len(names) - 2} more files"
+    candidate = f"{verb} {listing}"
+    if len(candidate) > 90 and len(names) > 1:
+        rest = len(names) - 1
+        candidate = f"{verb} {names[0]} and {rest} more file{'s' if rest != 1 else ''}"
+    if len(candidate) > 90:
+        candidate = candidate[:90].rsplit(" ", 1)[0].rstrip(" .,:;-")
+    return candidate or DEFAULT_SUBJECT
+
+
+def subject(text: str, files: list[dict[str, object]] | None = None) -> str:
+    """The commit subject: the conclusion's first sentence when it fits, or
+    a summary composed from the changed files when it does not."""
+    sentence = _first_sentence(_shorten_paths(text))
+    sentence = " ".join(sentence.replace("`", " ").split()).strip()
+    if SUBJECT_LIMIT >= len(sentence) >= 10:
+        return sentence
+    from_files = _subject_from_files(files or [])
+    if from_files:
+        return from_files
+    if len(sentence) > SUBJECT_LIMIT:
+        cut = sentence[:SUBJECT_LIMIT]
+        if " " in cut:
+            cut = cut.rsplit(" ", 1)[0]
+        return cut.rstrip(" .,:;-") or DEFAULT_SUBJECT
     return DEFAULT_SUBJECT
+
+
+def commit_body(text: str, subj: str) -> str:
+    """The conclusion as a commit body: paths shortened, leading headings
+    dropped, and the opening sentence dropped when it is the subject."""
+    body = _shorten_paths(text)
+    lines = body.splitlines()
+    lines = [line for line in lines]
+    while lines and (not lines[0].strip() or lines[0].lstrip().startswith("#")):
+        lines.pop(0)
+    body = "\n".join(lines).strip()
+    first_raw = _first_sentence(body)
+    first = " ".join(first_raw.replace("`", " ").split())
+    if first and first == subj:
+        start = body.find(first_raw)
+        if start != -1:
+            body = body[start + len(first_raw) :].lstrip(" .!?\n")
+    return body.strip()
 
 
 def read_numstat(path: str) -> list[dict[str, object]]:
@@ -135,10 +214,7 @@ def build(
 ) -> dict[str, object]:
     body = conclusion(raw)
     cleaned = _redact(_clean(raw))
-    result: dict[str, object] = {
-        "subject": subject(cleaned) if cleaned else fallback_subject,
-        "body": body,
-    }
+    files: list[dict[str, object]] = []
     if numstat:
         files = read_numstat(numstat)
         if name_status:
@@ -147,6 +223,13 @@ def build(
                 letter = statuses.get(str(record["path"]))
                 if letter:
                     record["status"] = letter
+    subj = subject(cleaned, files) if cleaned else fallback_subject
+    result: dict[str, object] = {
+        "subject": subj,
+        "body": body,
+        "commitBody": commit_body(cleaned, subj) if cleaned else "",
+    }
+    if numstat:
         result["files"] = files
     return result
 

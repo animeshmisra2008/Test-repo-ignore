@@ -4,7 +4,7 @@ name: slipcode
 # repository. Bump it whenever any setup file changes (this workflow or the
 # scripts in scripts/), so an older setup is rejected instead of being
 # overwritten by an ambiguously older deployment.
-# slipcode-workflow-version: 13
+# slipcode-workflow-version: 14
 
 on:
   workflow_dispatch:
@@ -513,8 +513,11 @@ jobs:
           pathlib.Path(sys.argv[2]).write_text(
               data.get("subject") or "Apply SlipCode changes", encoding="utf-8"
           )
+          # commitBody is the conclusion minus the duplicated subject line;
+          # older result files have no such field and keep the full body.
+          commit_body = data["commitBody"] if "commitBody" in data else data.get("body", "")
           pathlib.Path(sys.argv[3]).write_text(
-              data.get("body") or "Automated changes from SlipCode.", encoding="utf-8"
+              commit_body or "", encoding="utf-8"
           )
           PY
             subject="$(cat "$RUNNER_TEMP/commit-subject")"
@@ -540,7 +543,12 @@ jobs:
             if git diff --cached --quiet; then
               return 1
             fi
-            git commit -m "$subject" -m "$body" -m "$marker"
+            commit_args=(-m "$subject")
+            if [ -n "$body" ]; then
+              commit_args+=(-m "$body")
+            fi
+            commit_args+=(-m "$marker")
+            git commit "${commit_args[@]}"
             return 0
           }
 
