@@ -1,0 +1,14 @@
+{
+  "subject": "Created review-e2e-3.txt at the repository root with the single line:",
+  "body": "Created `review-e2e-3.txt` at the repository root with the single line:\n\n`reviewed live once more.`\n\nNo assumptions or follow-up actions were needed.",
+  "commitBody": "`reviewed live once more.`\n\nNo assumptions or follow-up actions were needed.",
+  "files": [
+    {
+      "path": "review-e2e-3.txt",
+      "additions": 1,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    }
+  ]
+}
