@@ -1,0 +1,28 @@
+{
+  "subject": "Test browser shut down cleanly — nothing further pending",
+  "body": "Test browser shut down cleanly — nothing further pending. The 10-game arcade in `games.html` (with updated READMEs) is complete and verified as summarized above.",
+  "commitBody": "The 10-game arcade in `games.html` (with updated READMEs) is complete and verified as summarized above.",
+  "files": [
+    {
+      "path": "README.md",
+      "additions": 84,
+      "deletions": 11,
+      "binary": false,
+      "status": "M"
+    },
+    {
+      "path": "games-readme.md",
+      "additions": 21,
+      "deletions": 1,
+      "binary": false,
+      "status": "M"
+    },
+    {
+      "path": "games.html",
+      "additions": 1634,
+      "deletions": 4,
+      "binary": false,
+      "status": "M"
+    }
+  ]
+}
