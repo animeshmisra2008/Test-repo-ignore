@@ -64,12 +64,7 @@ def _scrub_brand(text: str) -> str:
         return ""
 
     text = re.sub(
-        r"(?i)(?:^|[.!?]\s+|,\s*)(?:not|never|isn't|isn't|wasn't|wasn't)\s+(?:made\s+by\s+|by\s+)?slipcode\b(?![-\w/]|\.\w)[^.!?\n]*[.!?]?",
-        drop_clause,
-        text,
-    )
-    text = re.sub(
-        r"(?i)\bnot\s+slipcode\b(?![-\w/]|\.\w)[^.!?\n]*[.!?]?",
+        r"(?i)(?:^|[.!?]\s+|,\s*)(?:not|never|isn't|isn't|wasn't|wasn't)\s+(?:made\s+by\s+|by\s+)?slipcode\b(?![-\w/]|\.\w)(?:[^.!?\n]*[.!?])?",
         drop_clause,
         text,
     )
