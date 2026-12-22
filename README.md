@@ -1,20 +1,20 @@
-# Classic Arcade — 5 Classic Games
+# Classic Arcade — 10 Classic Games
 
-Five timeless games in a single web page. Pick one from the menu and play —
+Ten timeless games in a single web page. Pick one from the menu and play —
 no install, no build step, and no internet connection needed.
 
 ## How to play
 
 Open [`games.html`](games.html) in any modern browser (for example by
 double-clicking the file). You will see the **Classic Arcade** menu with
-five game cards. Click a card to start that game, and use the **← Menu**
+ten game cards. Click a card to start that game, and use the **← Menu**
 button at the top left — or press `Esc` — to return to the menu at any time.
 
 Best scores and wins are saved automatically in your browser's
 `localStorage`, so they are still shown on the menu cards next time you open
 the page. Clearing your browser storage resets them.
 
-## The five games
+## The ten games
 
 ### 1. Snake
 
@@ -82,6 +82,75 @@ a mine and the game ends.
   and the timer plus a best time per difficulty are kept in the header.
 - **Goal:** clear the whole field as fast as you can.
 
+### 6. 2048
+
+Slide the numbered tiles around the 4×4 board; when two tiles with the same
+number collide they merge into one worth double. Merge your way up to the
+elusive **2048** tile — and keep going for an even bigger score if you can.
+
+- **Controls:** arrow keys or `W` `A` `S` `D` to slide, swipe on the board,
+  or use the on-screen arrow buttons on touch screens. `R` restarts.
+- **Features:** the game ends only when no slide can change the board, and
+  making the 2048 tile prompts you to keep playing rather than ending the run.
+- **Goal:** build bigger and bigger tiles without running out of room.
+
+### 7. Space Invaders
+
+Defend your ship at the bottom of the screen against a formation of aliens
+that marches side to side and steadily descends. The fewer aliens remain,
+the faster they move — and they shoot back.
+
+- **Controls:** `←` / `→` or `A` / `D` to move (or drag with the mouse),
+  `Space` to fire, `P` pause, `R` restart.
+- **Features:** three lives with a brief invulnerability period after being
+  hit, several formation levels that start lower and move faster, and alien
+  bullets fired by the lowest invader in random columns.
+- **Goal:** clear every formation without letting the aliens land.
+
+### 8. Pac-Man
+
+Eat every pellet in the maze to clear the level. The four ghosts — each with
+its own personality — hunt you through the corridors, alternating between
+chasing you and scattering to their corners. Eating a big power pellet turns
+the tables: the ghosts turn blue and flee, and eating them scores bonus
+points before they send you back to the start… er, send *them* back to their
+house.
+
+- **Controls:** arrow keys or `W` `A` `S` `D` to steer (you can queue a turn
+  before reaching the junction, and reverse instantly), swipe on touch
+  screens, `P` pause, `R` restart.
+- **Features:** four ghosts with distinct targeting (direct pursuit, ambush
+  ahead of you, flank using the leader's position, and shy approach),
+  scatter/chase waves, frightened mode with flashing ghosts, chain bonuses
+  for eating multiple ghosts on one power pellet, and faster levels after
+  each cleared maze.
+- **Goal:** clear the maze with all three lives to spare.
+
+### 9. Flappy Bird
+
+Tap to keep your bird airborne and thread the gaps in the passing pipes.
+One mistake ends the run, so every point counts.
+
+- **Controls:** `Space`, `↑` or `W`, click, or tap to flap; `P` pause,
+  `R` restart.
+- **Features:** the pipe gap narrows and the scroll speed rises as your
+  score grows, the bird tilts with its climb and dive, and hitting a pipe
+  sends it tumbling to the ground before the game-over screen appears.
+- **Goal:** beat your best score one gap at a time.
+
+### 10. Simon
+
+The classic electronic memory game: Simon flashes coloured pads with tones
+in an ever-growing sequence, and you must repeat it exactly from memory.
+One wrong pad ends the game.
+
+- **Controls:** click or tap the pads (or press `1`–`4`) to repeat the
+  sequence, `R` to restart. Pads play back with rising speed each round.
+- **Features:** Web Audio tones for each pad (created on your first
+  interaction with the page), a distinctly low buzz on a mistake, and your
+  best completed round saved.
+- **Goal:** get as far into the sequence as you can remember.
+
 ## How it was made
 
 Everything in this project — the games and this README — was made by
@@ -91,25 +160,29 @@ Everything in this project — the games and this README — was made by
    shows a menu of 5 games which you can play. they should be classic
    games."* SlipCode inspected the repository, chose five classics
    (Snake, Tetris, Breakout, Pong and Minesweeper), and created
-   [`games.html`](games.html) — a single self-contained file of about
-   2,100 lines — which was committed back to the repository as
+   [`games.html`](games.html) — a single self-contained file, originally
+   about 2,100 lines — which was committed back to the repository as
    "Apply SlipCode changes".
 2. A follow-up SlipCode run was then given the prompt *"create a readme
    describing the 5 games and how it was all made by slipcode"*, which
    produced this README.
+3. A later SlipCode run was given the prompt *"add 5 more games"*, which
+   extended the same single file with five more classics — 2048,
+   Space Invaders, Pac-Man, Flappy Bird and Simon — using the same menu,
+   saved-score and touch patterns, and updated this README to match.
 
 ### Technical notes
 
 - **One file, no dependencies:** plain HTML, CSS and JavaScript in
   `games.html`. No frameworks, libraries, fonts, images, build step or
   server — it runs entirely offline, straight from the file system.
-- **Rendering:** the Canvas 2D API draws Snake, Tetris, Breakout and Pong;
-  Minesweeper uses a DOM grid of buttons, which suits clicking, right-click
-  flags and long-press touch input.
+- **Rendering:** the Canvas 2D API draws Snake, Tetris, Breakout, Pong,
+  Space Invaders, Pac-Man and Flappy Bird; Minesweeper, 2048 and Simon use
+  DOM elements, which suit clicking, right-click flags, swipes and pads.
 - **Structure:** a small shared "app shell" shows and hides the menu and
   game screens, runs one `requestAnimationFrame` loop, and tracks pressed
   keys. Each game registers itself with `start` / `stop` / `tick` /
-  `onKeyDown` handlers, so the five games are independent modules inside
+  `onKeyDown` handlers, so the ten games are independent modules inside
   the one file.
 - **Touch & pause:** touch controls appear automatically on coarse-pointer
   devices, and games auto-pause when the tab loses focus or is hidden.
@@ -121,5 +194,5 @@ Everything in this project — the games and this README — was made by
 
 | File         | Description                                            |
 |--------------|--------------------------------------------------------|
-| `games.html` | The complete Classic Arcade — menu plus all five games |
+| `games.html` | The complete Classic Arcade — menu plus all ten games |
 | `README.md`  | This document                                          |
