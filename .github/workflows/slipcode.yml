@@ -679,7 +679,7 @@ jobs:
 
           if git ls-remote --exit-code --heads origin "$data" >/dev/null 2>&1; then
             git fetch --depth=1 origin "$data"
-            git switch -c "$data" FETCH_HEAD
+            git switch -C "$data" FETCH_HEAD
           else
             git switch --orphan "$data"
             git rm -rf . >/dev/null 2>&1 || true
