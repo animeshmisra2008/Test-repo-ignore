@@ -1,0 +1,14 @@
+{
+  "subject": "Created brand-check-2.txt at the repository root with the single line:",
+  "body": "Created `brand-check-2.txt` at the repository root with the single line:\n\n`checked twice.`\n\nthe agent made this change.",
+  "commitBody": "`checked twice.`\n\nthe agent made this change.",
+  "files": [
+    {
+      "path": "brand-check-2.txt",
+      "additions": 1,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    }
+  ]
+}
