@@ -4,7 +4,7 @@ name: slipcode
 # repository. Bump it whenever any setup file changes (this workflow or the
 # scripts in scripts/), so an older setup is rejected instead of being
 # overwritten by an ambiguously older deployment.
-# slipcode-workflow-version: 18
+# slipcode-workflow-version: 20
 
 on:
   workflow_dispatch:
@@ -317,7 +317,7 @@ jobs:
                       thought_count += 1
                       events.append({
                           "kind": "thought",
-                          "text": value[:800] + ("." if len(value) > 800 else ""),
+                          "text": value[:800] + ("…" if len(value) > 800 else ""),
                           "duration_seconds": duration,
                       })
                   elif kind == "text" and isinstance(text, str) and text.strip():
@@ -699,9 +699,9 @@ jobs:
             if [ -f "$RUNNER_TEMP/artifacts/live-snapshot.sealed" ]; then
               base64 -w0 "$RUNNER_TEMP/artifacts/live-snapshot.sealed" > ".slipcode/thoughts/${GITHUB_RUN_ID}.sealed"
             fi
-            # The review round-trip is done; neither file stays behind.
-            rm -f ".slipcode/review/${GITHUB_RUN_ID}.sealed" \
-              ".slipcode/answers/commit-${GITHUB_RUN_ID}.sealed"
+            # The review round-trip is done; clear this run's files and any
+            # a failed earlier run left behind.
+            rm -f .slipcode/review/*.sealed .slipcode/answers/commit-*.sealed
             git add -A ".slipcode"
             if git diff --cached --quiet; then
               return 0
