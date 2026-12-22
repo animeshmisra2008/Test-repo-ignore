@@ -4,7 +4,7 @@ name: slipcode
 # repository. Bump it whenever any setup file changes (this workflow or the
 # scripts in scripts/), so an older setup is rejected instead of being
 # overwritten by an ambiguously older deployment.
-# slipcode-workflow-version: 15
+# slipcode-workflow-version: 16
 
 on:
   workflow_dispatch:
@@ -495,6 +495,8 @@ jobs:
           AUTHOR_NAME: ${{ inputs.author_name }}
           AUTHOR_EMAIL: ${{ inputs.author_email }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
+          SLIPCODE_RUNNER_KEY: ${{ secrets.SLIPCODE_RUNNER_KEY }}
         run: |
           set -euo pipefail
           message="$RUNNER_TEMP/artifacts/message.json"
@@ -529,6 +531,91 @@ jobs:
           patch="$RUNNER_TEMP/artifacts/changes.patch"
           git config user.name "${AUTHOR_NAME:-slipcode[bot]}"
           git config user.email "${AUTHOR_EMAIL:-slipcode@users.noreply.github.com}"
+
+          # Let the user review the commit message before anything is
+          # committed. The candidate is sealed to the user key on the data
+          # branch; this job then waits up to five minutes for a sealed
+          # reply holding the edited subject/body. No answer (or any
+          # failure here) commits the candidate as-is.
+          review_candidate="$RUNNER_TEMP/commit-review.json"
+          python - "$subject" "$body" "$review_candidate" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          pathlib.Path(sys.argv[3]).write_text(
+              json.dumps({"subject": sys.argv[1], "body": sys.argv[2]}), encoding="utf-8"
+          )
+          PY
+          review_enabled=0
+          user_key=""
+          for path in .github/slipcode/user.pub .slipcode/user.pub; do
+            if [ -f "$path" ]; then
+              user_key="$path"
+              break
+            fi
+          done
+          if [ -n "$user_key" ] && [ -n "${SLIPCODE_RUNNER_KEY:-}" ]; then
+            printf '%s' "$SLIPCODE_RUNNER_KEY" > "$RUNNER_TEMP/review-runner.key"
+            chmod 600 "$RUNNER_TEMP/review-runner.key"
+            if python scripts/slipcode_seal.py seal --key "$user_key" --in "$review_candidate" --out "$RUNNER_TEMP/review.sealed" --base64 2>/dev/null; then
+              if git ls-remote --exit-code --heads origin "$data" >/dev/null 2>&1; then
+                git fetch --depth=1 origin "$data"
+                git switch -c "$data" FETCH_HEAD
+              else
+                git switch --orphan "$data"
+                git rm -rf . >/dev/null 2>&1 || true
+              fi
+              mkdir -p ".slipcode/review"
+              base64 -w0 "$RUNNER_TEMP/review.sealed" > ".slipcode/review/${GITHUB_RUN_ID}.sealed"
+              git add ".slipcode/review/${GITHUB_RUN_ID}.sealed"
+              if ! git diff --cached --quiet; then
+                git commit -m "Publish commit review" -m "Run ${GITHUB_RUN_ID}" >/dev/null
+                if git push origin "$data" >/dev/null 2>&1; then
+                  review_enabled=1
+                fi
+              fi
+            fi
+          fi
+          if [ "$review_enabled" = "1" ]; then
+            echo "commit review published; waiting up to 5 minutes for an answer"
+            answer_path=".slipcode/answers/commit-${GITHUB_RUN_ID}.sealed"
+            waited=0
+            while [ "$waited" -lt 330 ]; do
+              answer_b64="$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/contents/${answer_path}?ref=${data}" 2>/dev/null | python -c 'import base64, json, sys; d = json.load(sys.stdin); print(base64.b64decode(d.get("content", "")).decode())' 2>/dev/null || true)"
+              if [ -n "$answer_b64" ]; then
+                printf '%s' "$answer_b64" > "$RUNNER_TEMP/review-answer.sealed"
+                if python scripts/slipcode_seal.py open --key "$RUNNER_TEMP/review-runner.key" --in "$RUNNER_TEMP/review-answer.sealed" --out "$RUNNER_TEMP/review-answer.json" --base64 2>/dev/null; then
+                  python - "$RUNNER_TEMP/review-answer.json" "$RUNNER_TEMP/commit-subject" "$RUNNER_TEMP/commit-body" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          try:
+              data = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          except (OSError, ValueError):
+              data = {}
+          subj = " ".join(str(data.get("subject") or "").split())[:200]
+          if subj:
+              pathlib.Path(sys.argv[2]).write_text(subj, encoding="utf-8")
+          if "body" in data:
+              pathlib.Path(sys.argv[3]).write_text(str(data.get("body") or "")[:12000], encoding="utf-8")
+          PY
+                  if [ -s "$RUNNER_TEMP/commit-subject" ]; then
+                    subject="$(cat "$RUNNER_TEMP/commit-subject")"
+                  fi
+                  body="$(cat "$RUNNER_TEMP/commit-body")"
+                  echo "commit review answered; using the edited message"
+                  break
+                fi
+                echo "answer file present but unreadable; still waiting"
+              fi
+              sleep 10
+              waited=$((waited + 10))
+            done
+          fi
+          rm -f "$RUNNER_TEMP/review-runner.key" "$RUNNER_TEMP/review-answer.sealed" \
+            "$RUNNER_TEMP/review.sealed" "$review_candidate"
 
           apply_run() {
             if [ -s "$patch" ]; then
@@ -606,7 +693,10 @@ jobs:
             if [ -f "$RUNNER_TEMP/artifacts/live-snapshot.sealed" ]; then
               base64 -w0 "$RUNNER_TEMP/artifacts/live-snapshot.sealed" > ".slipcode/thoughts/${GITHUB_RUN_ID}.sealed"
             fi
-            git add ".slipcode/results" ".slipcode/thoughts"
+            # The review round-trip is done; neither file stays behind.
+            rm -f ".slipcode/review/${GITHUB_RUN_ID}.sealed" \
+              ".slipcode/answers/commit-${GITHUB_RUN_ID}.sealed"
+            git add -A ".slipcode"
             if git diff --cached --quiet; then
               return 0
             fi
