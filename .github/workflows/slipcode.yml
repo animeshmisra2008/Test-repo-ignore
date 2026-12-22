@@ -4,7 +4,7 @@ name: slipcode
 # repository. Bump it whenever any setup file changes (this workflow or the
 # scripts in scripts/), so an older setup is rejected instead of being
 # overwritten by an ambiguously older deployment.
-# slipcode-workflow-version: 16
+# slipcode-workflow-version: 17
 
 on:
   workflow_dispatch:
@@ -531,6 +531,9 @@ jobs:
           patch="$RUNNER_TEMP/artifacts/changes.patch"
           git config user.name "${AUTHOR_NAME:-slipcode[bot]}"
           git config user.email "${AUTHOR_EMAIL:-slipcode@users.noreply.github.com}"
+          # The review round-trip seals/unseals with the helper below; this
+          # job runs on a fresh VM without the package the agent job got.
+          python -m pip install --disable-pip-version-check pynacl==1.6.2
 
           # Let the user review the commit message before anything is
           # committed. The candidate is sealed to the user key on the data
