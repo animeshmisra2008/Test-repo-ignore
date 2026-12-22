@@ -4,7 +4,7 @@ name: slipcode
 # repository. Bump it whenever any setup file changes (this workflow or the
 # scripts in scripts/), so an older setup is rejected instead of being
 # overwritten by an ambiguously older deployment.
-# slipcode-workflow-version: 14
+# slipcode-workflow-version: 15
 
 on:
   workflow_dispatch:
@@ -498,8 +498,8 @@ jobs:
         run: |
           set -euo pipefail
           message="$RUNNER_TEMP/artifacts/message.json"
-          subject="Apply SlipCode changes"
-          body="Automated changes from SlipCode."
+          subject="Apply changes"
+          body="Automated changes."
           if [ -f "$message" ]; then
             python - "$message" "$RUNNER_TEMP/commit-subject" "$RUNNER_TEMP/commit-body" <<'PY'
           import json
@@ -511,7 +511,7 @@ jobs:
           except (OSError, ValueError):
               data = {}
           pathlib.Path(sys.argv[2]).write_text(
-              data.get("subject") or "Apply SlipCode changes", encoding="utf-8"
+              data.get("subject") or "Apply changes", encoding="utf-8"
           )
           # commitBody is the conclusion minus the duplicated subject line;
           # older result files have no such field and keep the full body.
@@ -525,7 +525,7 @@ jobs:
           fi
           branch="slipcode/work"
           data="slipcode/data"
-          marker="SlipCode-Run: ${GITHUB_RUN_ID}"
+          marker="Run-Id: ${GITHUB_RUN_ID}"
           patch="$RUNNER_TEMP/artifacts/changes.patch"
           git config user.name "${AUTHOR_NAME:-slipcode[bot]}"
           git config user.email "${AUTHOR_EMAIL:-slipcode@users.noreply.github.com}"
