@@ -1,0 +1,14 @@
+{
+  "subject": "Add games-readme.md",
+  "body": "Created `games-readme.md` at the repository root with a short guide to all five games in `games.html` (Snake, Tetris, Breakout, Pong, Minesweeper), each covering its goal and controls. I derived the details directly from `games.html` (including controls shown on the game screens and handled in the code, such as `Z` rotate and `A`/`D` paddle movement) and included the global `Esc` menu shortcut. No other files were changed.",
+  "commitBody": "Created `games-readme.md` at the repository root with a short guide to all five games in `games.html` (Snake, Tetris, Breakout, Pong, Minesweeper), each covering its goal and controls. I derived the details directly from `games.html` (including controls shown on the game screens and handled in the code, such as `Z` rotate and `A`/`D` paddle movement) and included the global `Esc` menu shortcut. No other files were changed.",
+  "files": [
+    {
+      "path": "games-readme.md",
+      "additions": 23,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    }
+  ]
+}
