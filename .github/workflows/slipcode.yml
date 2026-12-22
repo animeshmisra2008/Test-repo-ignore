@@ -4,7 +4,7 @@ name: slipcode
 # repository. Bump it whenever any setup file changes (this workflow or the
 # scripts in scripts/), so an older setup is rejected instead of being
 # overwritten by an ambiguously older deployment.
-# slipcode-workflow-version: 17
+# slipcode-workflow-version: 18
 
 on:
   workflow_dispatch:
@@ -540,6 +540,9 @@ jobs:
           # branch; this job then waits up to five minutes for a sealed
           # reply holding the edited subject/body. No answer (or any
           # failure here) commits the candidate as-is.
+          # The candidate push below switches this worktree to the data
+          # branch, which has no scripts/; keep a copy in the temp dir.
+          cp scripts/slipcode_seal.py "$RUNNER_TEMP/review-seal.py"
           review_candidate="$RUNNER_TEMP/commit-review.json"
           python - "$subject" "$body" "$review_candidate" <<'PY'
           import json
@@ -561,7 +564,7 @@ jobs:
           if [ -n "$user_key" ] && [ -n "${SLIPCODE_RUNNER_KEY:-}" ]; then
             printf '%s' "$SLIPCODE_RUNNER_KEY" > "$RUNNER_TEMP/review-runner.key"
             chmod 600 "$RUNNER_TEMP/review-runner.key"
-            if python scripts/slipcode_seal.py seal --key "$user_key" --in "$review_candidate" --out "$RUNNER_TEMP/review.sealed" --base64 2>/dev/null; then
+            if python "$RUNNER_TEMP/review-seal.py" seal --key "$user_key" --in "$review_candidate" --out "$RUNNER_TEMP/review.sealed" --base64 2>/dev/null; then
               if git ls-remote --exit-code --heads origin "$data" >/dev/null 2>&1; then
                 git fetch --depth=1 origin "$data"
                 git switch -c "$data" FETCH_HEAD
@@ -588,7 +591,7 @@ jobs:
               answer_b64="$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/contents/${answer_path}?ref=${data}" 2>/dev/null | python -c 'import base64, json, sys; d = json.load(sys.stdin); print(base64.b64decode(d.get("content", "")).decode())' 2>/dev/null || true)"
               if [ -n "$answer_b64" ]; then
                 printf '%s' "$answer_b64" > "$RUNNER_TEMP/review-answer.sealed"
-                if python scripts/slipcode_seal.py open --key "$RUNNER_TEMP/review-runner.key" --in "$RUNNER_TEMP/review-answer.sealed" --out "$RUNNER_TEMP/review-answer.json" --base64 2>/dev/null; then
+                if python "$RUNNER_TEMP/review-seal.py" open --key "$RUNNER_TEMP/review-runner.key" --in "$RUNNER_TEMP/review-answer.sealed" --out "$RUNNER_TEMP/review-answer.json" --base64 2>/dev/null; then
                   python - "$RUNNER_TEMP/review-answer.json" "$RUNNER_TEMP/commit-subject" "$RUNNER_TEMP/commit-body" <<'PY'
           import json
           import pathlib
