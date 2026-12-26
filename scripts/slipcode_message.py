@@ -37,7 +37,7 @@ DEFAULT_BODY = "Automated changes."
 # The brand stays out of commit messages. File names such as
 # "slipcode_seal.py" and branch names such as "slipcode/work" are
 # identifiers, not prose, and are left alone.
-BRAND = re.compile(r"(?i)\bslipcode\b(['’]s)?(?![-\w/]|\.\w)")
+BRAND = re.compile(r"(?i)\bslipcode\b(['']s)?(?![-\w/]|\.\w)")
 PATH = re.compile(r"(?:[A-Za-z]:)?(?:[\\/][\w.-]+){2,}[\\/]?")
 
 
@@ -64,7 +64,7 @@ def _scrub_brand(text: str) -> str:
         return ""
 
     text = re.sub(
-        r"(?i)(?:^|[.!?]\s+|,\s*)(?:not|never|isn't|isn’t|wasn't|wasn’t)\s+(?:made\s+by\s+|by\s+)?slipcode\b(?![-\w/]|\.\w)(?:[^.!?\n]*[.!?])?",
+        r"(?i)(?:^|[.!?]\s+|,\s*)(?:not|never|isn't|isn't|wasn't|wasn't)\s+(?:made\s+by\s+|by\s+)?slipcode\b(?![-\w/]|\.\w)(?:[^.!?\n]*[.!?])?",
         drop_clause,
         text,
     )

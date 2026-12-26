@@ -4,7 +4,7 @@ name: slipcode
 # repository. Bump it whenever any setup file changes (this workflow or the
 # scripts in scripts/), so an older setup is rejected instead of being
 # overwritten by an ambiguously older deployment.
-# slipcode-workflow-version: 20
+# slipcode-workflow-version: 21
 
 on:
   workflow_dispatch:
@@ -317,7 +317,7 @@ jobs:
                       thought_count += 1
                       events.append({
                           "kind": "thought",
-                          "text": value[:800] + ("…" if len(value) > 800 else ""),
+                          "text": value[:800] + ("." if len(value) > 800 else ""),
                           "duration_seconds": duration,
                       })
                   elif kind == "text" and isinstance(text, str) and text.strip():
@@ -548,9 +548,16 @@ jobs:
           import json
           import pathlib
           import sys
+          import time
 
           pathlib.Path(sys.argv[3]).write_text(
-              json.dumps({"subject": sys.argv[1], "body": sys.argv[2]}), encoding="utf-8"
+              json.dumps({
+                  "subject": sys.argv[1],
+                  "body": sys.argv[2],
+                  # The browser counts down from this after a reload.
+                  "deadline": int(time.time() * 1000) + 330000,
+              }),
+              encoding="utf-8",
           )
           PY
           review_enabled=0
