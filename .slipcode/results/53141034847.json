@@ -1,0 +1,28 @@
+{
+  "subject": "Update README.md, games-readme.md and 1 more files",
+  "body": "Added the 11th game, **Strike 3D**, to the arcade and updated the docs to match.\n\n### What changed\n- **`games.html`**\n  - Added the **Strike 3D** menu card and `#screen-fps` game screen with HUD stats, a 720×480 canvas, and touch controls (move/turn/fire).\n  - Implemented `GAMES.fps` as a dependency-free Canvas 2D first-person raycasting shooter:\n    - 24×25 hand-built maze with three procedural wall materials\n    - Depth-buffered billboard enemy/pickup sprites\n    - Wave-based grunts and brutes with flow-field pathfinding, melee and plasma attacks\n    - Health, ammo regeneration, pickups, wave bonuses, score/best saving (`best:fps`)\n    - Mouse look via pointer lock with drag/touch fallback, WASD/arrow movement, hold-to-fire, sprint\n    - Wave banners, minimap, hit markers, muzzle flash, recoil, damage vignette, Web Audio SFX, pause/restart\n  - Updated branding/copy to 11 games and added `.fps-pad` styles.\n- **`README.md`** — updated to 11 games, added the Strike 3D section, fourth the agent run notes, rendering/technical notes, and file table.\n- **`games-readme.md`** — updated to 11 games and added a concise Strike 3D guide.\n\n### Verification\n- JS syntax check passed.\n- Headless Chromium smoke test confirmed 11 menu cards, no runtime/console errors, rendering, shooting/ammo, scoring, enemy damage, death and restart, pause/resume, `Esc` menu return, and best-score persistence.\n- Assumed a fully offline, single-file Wolfenstein-style raycaster with keyboard/mouse controls plus touch fallback, named “Strike 3D”.",
+  "commitBody": "Added the 11th game, **Strike 3D**, to the arcade and updated the docs to match.\n\n### What changed\n- **`games.html`**\n  - Added the **Strike 3D** menu card and `#screen-fps` game screen with HUD stats, a 720×480 canvas, and touch controls (movefire).\n  - Implemented `GAMES.fps` as a dependency-free Canvas 2D first-person raycasting shooter:\n    - 24×25 hand-built maze with three procedural wall materials\n    - Depth-buffered billboard enemy/pickup sprites\n    - Wave-based grunts and brutes with flow-field pathfinding, melee and plasma attacks\n    - Health, ammo regeneration, pickups, wave bonuses, score/best saving (`best:fps`)\n    - Mouse look via pointer lock with drag/touch fallback, WASD/arrow movement, hold-to-fire, sprint\n    - Wave banners, minimap, hit markers, muzzle flash, recoil, damage vignette, Web Audio SFX, pause/restart\n  - Updated branding/copy to 11 games and added `.fps-pad` styles.\n- **`README.md`** — updated to 11 games, added the Strike 3D section, fourth the agent run notes, rendering/technical notes, and file table.\n- **`games-readme.md`** — updated to 11 games and added a concise Strike 3D guide.\n\n### Verification\n- JS syntax check passed.\n- Headless Chromium smoke test confirmed 11 menu cards, no runtime/console errors, rendering, shooting/ammo, scoring, enemy damage, death and restart, pause/resume, `Esc` menu return, and best-score persistence.\n- Assumed a fully offline, single-file Wolfenstein-style raycaster with keyboard/mouse controls plus touch fallback, named “Strike 3D”.",
+  "files": [
+    {
+      "path": "README.md",
+      "additions": 44,
+      "deletions": 11,
+      "binary": false,
+      "status": "M"
+    },
+    {
+      "path": "games-readme.md",
+      "additions": 5,
+      "deletions": 1,
+      "binary": false,
+      "status": "M"
+    },
+    {
+      "path": "games.html",
+      "additions": 1344,
+      "deletions": 4,
+      "binary": false,
+      "status": "M"
+    }
+  ]
+}
