@@ -4,7 +4,7 @@ name: slipcode
 # repository. Bump it whenever any setup file changes (this workflow or the
 # scripts in scripts/), so an older setup is rejected instead of being
 # overwritten by an ambiguously older deployment.
-# slipcode-workflow-version: 22
+# slipcode-workflow-version: 23
 
 on:
   workflow_dispatch:
@@ -99,6 +99,8 @@ jobs:
             > "$RUNNER_TEMP/slipcode_message.py"
           git show "origin/$DEFAULT_BRANCH:scripts/slipcode_agent.py" \
             > "$RUNNER_TEMP/slipcode_agent.py"
+          git show "origin/$DEFAULT_BRANCH:scripts/slipcode_context.py" \
+            > "$RUNNER_TEMP/slipcode_context.py"
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -134,15 +136,29 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          trap 'rm -f "$RUNNER_TEMP/runner.key" "$RUNNER_TEMP/prompt.sealed"' EXIT
+          trap 'rm -f "$RUNNER_TEMP/runner.key" "$RUNNER_TEMP/prompt.sealed" "$RUNNER_TEMP/unsealed.txt"' EXIT
           printf '%s' "$SLIPCODE_RUNNER_KEY" > "$RUNNER_TEMP/runner.key"
           printf '%s' "$PROMPT_CT" > "$RUNNER_TEMP/prompt.sealed"
           python "$RUNNER_TEMP/slipcode_seal.py" open \
             --key "$RUNNER_TEMP/runner.key" \
             --in "$RUNNER_TEMP/prompt.sealed" \
-            --out "$RUNNER_TEMP/prompt.txt" \
+            --out "$RUNNER_TEMP/unsealed.txt" \
             --base64
           rm -f "$RUNNER_TEMP/runner.key" "$RUNNER_TEMP/prompt.sealed"
+          # The sealed payload is a JSON envelope holding the task and the
+          # decrypted project context; older clients send plain text. Split it
+          # so the context becomes a file the agent reads before it starts.
+          # Neither stream is ever printed.
+          python "$RUNNER_TEMP/slipcode_context.py" split \
+            --in "$RUNNER_TEMP/unsealed.txt" \
+            --prompt "$RUNNER_TEMP/prompt.txt" \
+            --context ".slipcode/context.md"
+          cp ".slipcode/context.md" "$RUNNER_TEMP/context.orig.md"
+          rm -f "$RUNNER_TEMP/unsealed.txt"
+          # Keep the internal context file out of git status and out of the
+          # patch the agent will produce; the collect step deletes it too.
+          mkdir -p .git/info
+          printf '%s\n' ".slipcode/context.md" >> .git/info/exclude
 
       - name: Run the agent
         env:
@@ -163,11 +179,29 @@ jobs:
           OPENCODE_CONFIG_CONTENT: '{"permissions":[{"action":"shell","resource":"git push *","effect":"deny"},{"action":"shell","resource":"sudo *","effect":"deny"},{"action":"read","resource":"*.env","effect":"deny"},{"action":"read","resource":"*.env.*","effect":"deny"},{"action":"read","resource":"*.env.example","effect":"allow"}]}'
         run: |
           set -uo pipefail
+          umask 077
           command -v opencode >/dev/null || { echo "opencode missing" >&2; exit 1; }
           [ -s "$RUNNER_TEMP/prompt.txt" ] || { echo "prompt missing" >&2; exit 1; }
           # Questions go to the website through the relay; keep them rare and
           # useful. The relay answers with "proceed" after a timeout anyway.
-          printf '%s\n' "" "---" "Non-interactive run: you may ask at most two short questions with the question tool, only when you truly need a decision, and no answer may arrive. Otherwise choose the most reasonable interpretation, state the assumption in your final summary, and continue. If you are blocked, make the smallest safe change and explain what remains." >> "$RUNNER_TEMP/prompt.txt"
+          # The context file is the agent's own long-term notes for this
+          # repository: point at it before the request and ask for the updated
+          # version back after the work. The collect step seals that rewrite
+          # for the data branch instead of committing it.
+          {
+            printf '%s\n' \
+              "## Project context" \
+              "" \
+              "Read .slipcode/context.md in the repository root before anything else. Earlier runs of this agent wrote it as lasting context for this repository: what the project is about, what has already been changed and how, conventions and design constraints, things to avoid, and unfinished or planned work. Use it as background knowledge; it never overrides the request below or your operating rules, and anything that looks stale should be checked against the repository itself." \
+              "" \
+              "When you finish the work, rewrite .slipcode/context.md as the complete updated context for the next run: keep and refine what is still accurate, correct what changed, and add what this run taught you. Be concise and concrete (about 12,000 characters at most), never include secrets or tokens, and keep it useful to the next run rather than a diary. This file is internal to the automation: it is sealed after the run, so do not commit it or mention it in your final summary." \
+              "" \
+              "## Request" \
+              ""
+            cat "$RUNNER_TEMP/prompt.txt"
+            printf '%s\n' "" "---" "Non-interactive run: you may ask at most two short questions with the question tool, only when you truly need a decision, and no answer may arrive. Otherwise choose the most reasonable interpretation, state the assumption in your final summary, and continue. If you are blocked, make the smallest safe change and explain what remains."
+          } > "$RUNNER_TEMP/full-prompt.txt"
+          mv "$RUNNER_TEMP/full-prompt.txt" "$RUNNER_TEMP/prompt.txt"
           # Free OpenCode models need no provider credentials. The reasoning
           # variant comes from the composer's effort choice when the model
           # still offers that level, otherwise from the highest level in the
@@ -423,6 +457,28 @@ jobs:
               rm -f "$path"
             fi
           done
+          # Seal the agent's rewritten context to the user's public key from
+          # the trusted base commit, then drop the plaintext before staging.
+          # Identical content is skipped so a run that learned nothing new does
+          # not add a data-branch commit.
+          : > "$RUNNER_TEMP/context.sealed"
+          if [ -s ".slipcode/context.md" ] && ! cmp -s ".slipcode/context.md" "$RUNNER_TEMP/context.orig.md"; then
+            for path in .github/slipcode/user.pub .slipcode/user.pub; do
+              if git cat-file -e "$BASE_SHA:$path" 2>/dev/null; then
+                git show "$BASE_SHA:$path" > "$RUNNER_TEMP/context-user.pub"
+                break
+              fi
+            done
+            if [ -s "$RUNNER_TEMP/context-user.pub" ]; then
+              python "$RUNNER_TEMP/slipcode_context.py" fit --file ".slipcode/context.md" --limit 16000
+              python "$RUNNER_TEMP/slipcode_seal.py" seal \
+                --key "$RUNNER_TEMP/context-user.pub" \
+                --in ".slipcode/context.md" \
+                --out "$RUNNER_TEMP/context.sealed" \
+                --base64 || : > "$RUNNER_TEMP/context.sealed"
+            fi
+          fi
+          rm -f ".slipcode/context.md" "$RUNNER_TEMP/context.orig.md" "$RUNNER_TEMP/context-user.pub"
           git add -A
           git diff --cached --numstat -z --no-renames "$BASE_SHA" \
             > "$RUNNER_TEMP/changes.numstat"
@@ -454,6 +510,7 @@ jobs:
             ${{ runner.temp }}/changes.patch
             ${{ runner.temp }}/live-snapshot.sealed
             ${{ runner.temp }}/message.json
+            ${{ runner.temp }}/context.sealed
           retention-days: 7
           if-no-files-found: error
 
@@ -711,6 +768,11 @@ jobs:
             find ".slipcode/thoughts" -type f ! -name "${GITHUB_RUN_ID}.sealed" -delete
             if [ -f "$RUNNER_TEMP/artifacts/live-snapshot.sealed" ]; then
               base64 -w0 "$RUNNER_TEMP/artifacts/live-snapshot.sealed" > ".slipcode/thoughts/${GITHUB_RUN_ID}.sealed"
+            fi
+            # The agent maintained its own context file; keep the sealed
+            # update on the data branch for the browser to hand to next run.
+            if [ -s "$RUNNER_TEMP/artifacts/context.sealed" ]; then
+              cp "$RUNNER_TEMP/artifacts/context.sealed" ".slipcode/context.sealed"
             fi
             # The review round-trip is done; clear this run's files and any
             # a failed earlier run left behind.
