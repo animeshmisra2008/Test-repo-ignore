@@ -1,6 +1,6 @@
 # Classic Arcade — Games Guide
 
-A quick guide to the ten games in [`games.html`](games.html). Press `Esc` at any time to return to the menu.
+A quick guide to the eleven games in [`games.html`](games.html). Press `Esc` at any time to return to the menu.
 
 ## Snake
 - **Goal:** Eat the apples to grow longer and score points without hitting the walls or your own tail; the snake speeds up with each apple, and filling the whole board wins.
@@ -41,3 +41,7 @@ A quick guide to the ten games in [`games.html`](games.html). Press `Esc` at any
 ## Simon
 - **Goal:** Watch Simon's flashing pads and tones, then repeat the sequence exactly; each round adds a flash and plays faster.
 - **Controls:** Click / tap the pads (or press `1`–`4`) · Start button or `R` to (re)start.
+
+## Strike 3D
+- **Goal:** Survive waves of hostile war machines in a first-person raycast arena — blast grunts and brutes, grab health and ammo pickups, and rack up a high score; each cleared wave brings more enemies (and brutes from wave three).
+- **Controls:** `W` `A` `S` `D` (or `↑` `↓`) move · `←` `→` (or `Q` `E`) turn · `Shift` sprint · mouse look (click the arena to capture the pointer, or drag) · click / `Space` fire (hold for auto-fire) · `P` pause · `R` restart · `Esc` menu. On touch screens use the on-screen move/turn/fire buttons and drag on the arena to look.

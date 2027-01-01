@@ -1,20 +1,20 @@
-# Classic Arcade — 10 Classic Games
+# Classic Arcade — 11 Classic Games
 
-Ten timeless games in a single web page. Pick one from the menu and play —
+Eleven timeless games in a single web page. Pick one from the menu and play —
 no install, no build step, and no internet connection needed.
 
 ## How to play
 
 Open [`games.html`](games.html) in any modern browser (for example by
 double-clicking the file). You will see the **Classic Arcade** menu with
-ten game cards. Click a card to start that game, and use the **← Menu**
+eleven game cards. Click a card to start that game, and use the **← Menu**
 button at the top left — or press `Esc` — to return to the menu at any time.
 
 Best scores and wins are saved automatically in your browser's
 `localStorage`, so they are still shown on the menu cards next time you open
 the page. Clearing your browser storage resets them.
 
-## The ten games
+## The eleven games
 
 ### 1. Snake
 
@@ -151,6 +151,30 @@ One wrong pad ends the game.
   best completed round saved.
 - **Goal:** get as far into the sequence as you can remember.
 
+### 11. Strike 3D
+
+A first-person 3D shooter viewed through a raycast corridor arena. Hostile
+war machines spawn in waves and path through the maze toward you, attacking
+up close and firing glowing plasma bolts from a distance. Clear every wave
+to advance; each wave brings more enemies and, from wave three, tougher
+brutes.
+
+- **Controls:** `W` `A` `S` `D` move and strafe, mouse look (click the arena
+  to capture the pointer, or drag), `←` / `→` turn, click or `Space` fire
+  (hold for automatic fire), `P` pause, `R` restart, `Esc` back to menu.
+  On touch screens, on-screen buttons move, turn and fire, and dragging on
+  the arena looks around.
+- **Features:** a hand-built 24×25 grid maze rendered with a classic DDA
+  raycaster using procedurally drawn wall textures, billboard enemy and
+  pickup sprites clipped against a per-column depth buffer, and a live
+  minimap; breadth-first "flow field" pathfinding that re-routes enemies as
+  you move; health, ammo with slow regeneration and pickups dropped by
+  enemies or found between waves; wave-clear bonuses, hit markers, weapon
+  recoil, muzzle flashes and a damage vignette; Web Audio sound effects for
+  shots, hits, pickups and waves.
+- **Goal:** survive as many waves as you can and set a high score. Grunts
+  are worth 100 points and brutes 250, plus a bonus for clearing each wave.
+
 ## How it was made
 
 Everything in this project — the games and this README — was made by
@@ -170,6 +194,11 @@ Everything in this project — the games and this README — was made by
    extended the same single file with five more classics — 2048,
    Space Invaders, Pac-Man, Flappy Bird and Simon — using the same menu,
    saved-score and touch patterns, and updated this README to match.
+4. A fourth SlipCode run was given the prompt *"add a first person 3d
+   shooting game."* It added **Strike 3D**, a raycast first-person shooter
+   that shares the same single-file shell, saved best score and touch
+   controls, and updated this README plus the games guide to cover eleven
+   games.
 
 ### Technical notes
 
@@ -177,12 +206,15 @@ Everything in this project — the games and this README — was made by
   `games.html`. No frameworks, libraries, fonts, images, build step or
   server — it runs entirely offline, straight from the file system.
 - **Rendering:** the Canvas 2D API draws Snake, Tetris, Breakout, Pong,
-  Space Invaders, Pac-Man and Flappy Bird; Minesweeper, 2048 and Simon use
-  DOM elements, which suit clicking, right-click flags, swipes and pads.
+  Space Invaders, Pac-Man, Flappy Bird and Strike 3D; Minesweeper, 2048 and
+  Simon use DOM elements, which suit clicking, right-click flags, swipes
+  and pads. Strike 3D is a software 3D renderer: a per-column DDA raycaster
+  with procedural wall textures, depth-buffered billboard sprites, and a
+  pre-rendered HUD, weapon and minimap on top.
 - **Structure:** a small shared "app shell" shows and hides the menu and
   game screens, runs one `requestAnimationFrame` loop, and tracks pressed
   keys. Each game registers itself with `start` / `stop` / `tick` /
-  `onKeyDown` handlers, so the ten games are independent modules inside
+  `onKeyDown` handlers, so the eleven games are independent modules inside
   the one file.
 - **Touch & pause:** touch controls appear automatically on coarse-pointer
   devices, and games auto-pause when the tab loses focus or is hidden.
@@ -192,7 +224,8 @@ Everything in this project — the games and this README — was made by
 
 ## Files
 
-| File         | Description                                            |
-|--------------|--------------------------------------------------------|
-| `games.html` | The complete Classic Arcade — menu plus all ten games |
-| `README.md`  | This document                                          |
+| File              | Description                                               |
+|-------------------|-----------------------------------------------------------|
+| `games.html`      | The complete Classic Arcade — menu plus all eleven games  |
+| `README.md`       | This document                                             |
+| `games-readme.md` | A concise quick-reference guide to all eleven games       |

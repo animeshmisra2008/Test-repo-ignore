@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Classic Arcade — 10 Classic Games</title>
+<title>Classic Arcade — 11 Classic Games</title>
 <style>
   :root {
     --bg: #0b0e17;
@@ -434,6 +434,18 @@
   .simon-status { text-align: center; color: var(--muted); font-size: 15px; min-height: 22px; margin: 0; }
   .pad-row { grid-template-columns: repeat(3, 56px) !important; }
   .pad-row5 { grid-template-columns: repeat(5, 56px) !important; }
+  .fps-pad { grid-template-columns: repeat(3, 60px) !important; }
+  .fps-pad button { width: 60px; }
+  .fps-pad .fps-fire {
+    grid-column: 1 / -1;
+    width: auto !important;
+    height: 42px;
+    font-size: 13px;
+    letter-spacing: .18em;
+    background: color-mix(in srgb, var(--pink) 30%, var(--panel-2));
+    border-color: var(--pink);
+  }
+  #fps-canvas { cursor: crosshair; }
 
   @media (max-width: 560px) {
     .topbar { padding: 14px 14px 8px; }
@@ -453,7 +465,7 @@
     <button id="backBtn" class="back-btn hidden" type="button">← Menu</button>
   </div>
   <div class="brand">CLASSIC ARCADE</div>
-  <div class="topbar-right"><span id="topHint" class="top-hint">10 games · offline</span></div>
+  <div class="topbar-right"><span id="topHint" class="top-hint">11 games · offline</span></div>
 </header>
 
 <main>
@@ -461,7 +473,7 @@
   <section id="screen-menu" class="screen active">
     <div class="menu">
       <h1 class="title">CLASSIC ARCADE</h1>
-      <p class="subtitle">Ten timeless games. Pick one and play.</p>
+      <p class="subtitle">Eleven timeless games. Pick one and play.</p>
       <div class="menu-grid">
         <button class="game-card" type="button" data-game="snake" style="--c:#06d6a0">
           <span class="card-icon" aria-hidden="true">
@@ -542,6 +554,14 @@
           <span class="card-name">Simon</span>
           <span class="card-desc">Watch the lights and tones, then repeat the sequence from memory.</span>
           <span class="card-foot"><span class="card-best" data-best="simon">Best 0</span><span class="card-play">PLAY →</span></span>
+        </button>
+        <button class="game-card" type="button" data-game="fps" style="--c:#ff6b4a">
+          <span class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none"><path d="M6 19 24 9l18 10v10L24 39 6 29z" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" opacity=".55"/><circle cx="24" cy="24" r="8" stroke="currentColor" stroke-width="3"/><circle cx="24" cy="24" r="2.2" fill="currentColor"/><path d="M24 9v6M24 33v6M10 24h6M32 24h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+          </span>
+          <span class="card-name">Strike 3D</span>
+          <span class="card-desc">First-person corridor shooter — blast the hostile drones before they swarm you.</span>
+          <span class="card-foot"><span class="card-best" data-best="fps">Best 0</span><span class="card-play">PLAY →</span></span>
         </button>
       </div>
       <p class="menu-foot">Everything runs locally in this single file — no internet needed. Best scores are saved in your browser.</p>
@@ -753,6 +773,31 @@
     </div>
     <p class="controls">Click / tap the pads (or press <kbd>1</kbd>–<kbd>4</kbd>) in the order Simon flashes them · <kbd>R</kbd> restart</p>
   </section>
+
+  <!-- ================= STRIKE 3D ================= -->
+  <section id="screen-fps" class="screen game-screen">
+    <div class="game-head">
+      <h2>Strike 3D</h2>
+      <div class="stats">
+        <div class="stat"><span>Score</span><b id="fps-score">0</b></div>
+        <div class="stat"><span>Wave</span><b id="fps-wave">1</b></div>
+        <div class="stat"><span>Health</span><b id="fps-health">100</b></div>
+        <div class="stat"><span>Ammo</span><b id="fps-ammo">40</b></div>
+        <div class="stat"><span>Best</span><b id="fps-best">0</b></div>
+      </div>
+    </div>
+    <div class="stage"><canvas id="fps-canvas" width="720" height="480" aria-label="Strike 3D first-person arena"></canvas></div>
+    <div class="touch-pad fps-pad">
+      <button type="button" data-key="ArrowLeft" aria-label="Turn left">⟲</button>
+      <button type="button" data-key="KeyW" aria-label="Move forward">▲</button>
+      <button type="button" data-key="ArrowRight" aria-label="Turn right">⟳</button>
+      <button type="button" data-key="KeyA" aria-label="Strafe left">◀</button>
+      <button type="button" data-key="KeyS" aria-label="Move back">▼</button>
+      <button type="button" data-key="KeyD" aria-label="Strafe right">▶</button>
+      <button type="button" class="fps-fire" data-key="Space" aria-label="Fire">● FIRE</button>
+    </div>
+    <p class="controls"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Mouse</kbd> look (click the arena to capture it, or drag on touch) · <kbd>Click</kbd> / <kbd>Space</kbd> fire · <kbd>←</kbd> <kbd>→</kbd> turn · <kbd>P</kbd> pause · <kbd>R</kbd> restart</p>
+  </section>
 </main>
 
 <script>
@@ -821,7 +866,7 @@
       this.keys.clear();
       $$('.screen').forEach((s) => s.classList.toggle('active', s.id === 'screen-menu'));
       $('#backBtn').classList.add('hidden');
-      $('#topHint').textContent = '10 games · offline';
+      $('#topHint').textContent = '11 games · offline';
       document.body.dataset.game = '';
       refreshBestScores();
       window.scrollTo(0, 0);
@@ -3696,6 +3741,1301 @@
     };
   })();
 
+  /* ================= 11. STRIKE 3D ================= */
+  GAMES.fps = (() => {
+    const canvas = $('#fps-canvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = $('#fps-score');
+    const waveEl = $('#fps-wave');
+    const healthEl = $('#fps-health');
+    const ammoEl = $('#fps-ammo');
+    const bestEl = $('#fps-best');
+    const W = canvas.width, H = canvas.height;
+
+    const MAP = [
+      '########################',
+      '#..........#...........#',
+      '#..S....S..#....S..S...#',
+      '#......................#',
+      '#...%%%%.......%%%%....#',
+      '#...#..............#...#',
+      '#...#.....S........#...#',
+      '#..........####........#',
+      '#...#..............#...#',
+      '#...#....S....S....#...#',
+      '#...%%%%.......%%%%....#',
+      '#......................#',
+      '#..====....P...====....#',
+      '#......................#',
+      '#...#..............#...#',
+      '#...#....S....S....#...#',
+      '#...#..............#...#',
+      '#..........####........#',
+      '#...#.....S........#...#',
+      '#...#..............#...#',
+      '#...%%%%.......%%%%....#',
+      '#......................#',
+      '#..S....S...#....S..S..#',
+      '#..........#...........#',
+      '########################'
+    ];
+    const ROWS = MAP.length, COLS = MAP[0].length;
+    const FOV = 0.66;
+    const PLAYER_R = 0.22;
+    const MAX_AMMO = 40;
+    const DAMAGE = 40;
+    const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const WALL_PAL = {
+      '#': { base: [58, 76, 112], accent: [76, 201, 240], dark: [22, 30, 50] },
+      '=': { base: [84, 66, 132], accent: [179, 136, 255], dark: [32, 24, 58] },
+      '%': { base: [140, 98, 38], accent: [255, 209, 102], dark: [52, 34, 16] }
+    };
+
+    const grid = MAP.map((row) => row.split(''));
+    const floorCells = [];
+    let startX = 11.5, startY = 12.5;
+
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const ch = grid[y][x];
+        if (ch === 'P') { startX = x + 0.5; startY = y + 0.5; }
+        if (ch !== '#' && ch !== '=' && ch !== '%') {
+          if (ch !== 'B' && ch !== 'G') floorCells.push([x, y]);
+        }
+      }
+    }
+
+    function cellChar(cx, cy) {
+      if (cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS) return '#';
+      return grid[cy][cx];
+    }
+    function blockedCell(cx, cy) {
+      const ch = cellChar(cx, cy);
+      return ch === '#' || ch === '=' || ch === '%' || ch === 'B' || ch === 'G';
+    }
+    function blockedAt(x, y) {
+      return blockedCell(Math.floor(x), Math.floor(y));
+    }
+    function canOccupy(x, y, r) {
+      return !blockedAt(x - r, y - r) && !blockedAt(x + r, y - r) &&
+             !blockedAt(x - r, y + r) && !blockedAt(x + r, y + r);
+    }
+    function hasLOS(x1, y1, x2, y2) {
+      const dx = x2 - x1, dy = y2 - y1;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 0.001) return true;
+      const steps = Math.ceil(dist / 0.12);
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        if (blockedAt(x1 + dx * t, y1 + dy * t)) return false;
+      }
+      return true;
+    }
+
+    /* ---------- Procedural art ---------- */
+    function makeCanvas(w, h) {
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      return c;
+    }
+    function dot(g, x, y, r, color) {
+      g.fillStyle = color;
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+    }
+    function paintGrunt(g) {
+      const hg = g.createRadialGradient(32, 70, 2, 32, 70, 26);
+      hg.addColorStop(0, 'rgba(255,120,80,.85)');
+      hg.addColorStop(1, 'rgba(255,70,50,0)');
+      g.fillStyle = hg;
+      g.beginPath(); g.ellipse(32, 70, 14, 22, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#1a1018';
+      g.beginPath(); g.moveTo(24, 58); g.lineTo(40, 58); g.lineTo(36, 72); g.lineTo(28, 72); g.closePath(); g.fill();
+      g.fillStyle = '#ff7a52';
+      g.beginPath(); g.ellipse(32, 69, 5, 7, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#241726'; g.strokeStyle = '#ff6b5c'; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(10, 33); g.lineTo(21, 30); g.lineTo(23, 46); g.lineTo(13, 52); g.closePath(); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(54, 33); g.lineTo(43, 30); g.lineTo(41, 46); g.lineTo(51, 52); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#1c1220';
+      g.fillRect(7, 48, 8, 17); g.fillRect(49, 48, 8, 17);
+      g.fillStyle = '#ff6b5c';
+      g.fillRect(9, 62, 4, 4); g.fillRect(51, 62, 4, 4);
+      const tg = g.createLinearGradient(20, 36, 44, 68);
+      tg.addColorStop(0, '#4a2c44'); tg.addColorStop(1, '#261626');
+      g.fillStyle = tg; g.strokeStyle = '#ff6b5c'; g.lineWidth = 1.8;
+      g.beginPath(); g.moveTo(19, 36); g.lineTo(45, 36); g.lineTo(50, 56); g.lineTo(41, 67); g.lineTo(23, 67); g.lineTo(14, 56); g.closePath(); g.fill(); g.stroke();
+      g.save(); g.shadowColor = '#ff5d47'; g.shadowBlur = 10;
+      dot(g, 32, 52, 5, '#ffb199'); g.restore();
+      dot(g, 32, 52, 2.4, '#ff5d47');
+      g.strokeStyle = 'rgba(255,180,150,.5)'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(22, 60); g.lineTo(42, 60); g.moveTo(24, 63); g.lineTo(40, 63); g.stroke();
+      g.fillStyle = '#2e1d30'; g.strokeStyle = '#ff6b5c'; g.lineWidth = 1.8;
+      g.beginPath(); g.arc(32, 22, 16, Math.PI, 0); g.lineTo(48, 31); g.lineTo(44, 37); g.lineTo(20, 37); g.lineTo(16, 31); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#120912';
+      g.beginPath(); g.moveTo(20, 24); g.lineTo(44, 24); g.lineTo(41, 32); g.lineTo(23, 32); g.closePath(); g.fill();
+      g.save(); g.shadowColor = '#ff3b30'; g.shadowBlur = 8;
+      dot(g, 26, 28, 3, '#ff5d47'); dot(g, 38, 28, 3, '#ff5d47'); g.restore();
+      dot(g, 27, 27.2, 1, '#ffd9c9'); dot(g, 39, 27.2, 1, '#ffd9c9');
+      g.strokeStyle = '#ff6b5c'; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(32, 6); g.lineTo(32, 12); g.stroke();
+      dot(g, 32, 5, 2, '#ffd166');
+    }
+    function paintBrute(g) {
+      const hg = g.createRadialGradient(36, 82, 2, 36, 82, 30);
+      hg.addColorStop(0, 'rgba(179,136,255,.85)');
+      hg.addColorStop(1, 'rgba(140,90,255,0)');
+      g.fillStyle = hg;
+      g.beginPath(); g.ellipse(36, 82, 18, 24, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#171428';
+      g.beginPath(); g.moveTo(26, 68); g.lineTo(46, 68); g.lineTo(41, 85); g.lineTo(31, 85); g.closePath(); g.fill();
+      g.fillStyle = '#b388ff';
+      g.beginPath(); g.ellipse(36, 81, 6, 8, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#211c38'; g.strokeStyle = '#b388ff'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(7, 38); g.lineTo(23, 33); g.lineTo(27, 56); g.lineTo(12, 64); g.closePath(); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(65, 38); g.lineTo(49, 33); g.lineTo(45, 56); g.lineTo(60, 64); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#151228';
+      g.fillRect(4, 56, 12, 23); g.fillRect(56, 56, 12, 23);
+      g.fillStyle = '#ffd166';
+      g.fillRect(7, 73, 6, 5); g.fillRect(59, 73, 6, 5);
+      const tg = g.createLinearGradient(20, 40, 52, 80);
+      tg.addColorStop(0, '#4d3d78'); tg.addColorStop(1, '#241c44');
+      g.fillStyle = tg; g.strokeStyle = '#b388ff'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(18, 40); g.lineTo(54, 40); g.lineTo(61, 62); g.lineTo(49, 78); g.lineTo(23, 78); g.lineTo(11, 62); g.closePath(); g.fill(); g.stroke();
+      g.save(); g.shadowColor = '#f72585'; g.shadowBlur = 13;
+      dot(g, 36, 60, 6.5, '#ff9ad5'); g.restore();
+      dot(g, 36, 60, 3.2, '#f72585');
+      g.strokeStyle = 'rgba(220,200,255,.45)'; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(24, 69); g.lineTo(48, 69); g.moveTo(27, 72); g.lineTo(45, 72); g.stroke();
+      g.fillStyle = '#2a2247'; g.strokeStyle = '#b388ff'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(17, 26); g.lineTo(22, 11); g.lineTo(30, 20); g.lineTo(42, 20); g.lineTo(50, 11); g.lineTo(55, 26); g.lineTo(50, 36); g.lineTo(22, 36); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#110d1e';
+      g.beginPath(); g.moveTo(21, 25); g.lineTo(51, 25); g.lineTo(47, 34); g.lineTo(25, 34); g.closePath(); g.fill();
+      g.save(); g.shadowColor = '#ffd166'; g.shadowBlur = 9;
+      dot(g, 29, 30, 3.2, '#ffd166'); dot(g, 43, 30, 3.2, '#ffd166'); g.restore();
+      dot(g, 30, 29.2, 1.1, '#fff5cc'); dot(g, 44, 29.2, 1.1, '#fff5cc');
+    }
+    function paintHealth(g) {
+      const hg = g.createRadialGradient(22, 22, 2, 22, 22, 22);
+      hg.addColorStop(0, 'rgba(6,214,160,.55)');
+      hg.addColorStop(1, 'rgba(6,214,160,0)');
+      g.fillStyle = hg;
+      g.beginPath(); g.arc(22, 22, 22, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#0c2b23'; g.strokeStyle = '#06d6a0'; g.lineWidth = 2;
+      g.beginPath(); g.rect(10, 12, 24, 22); g.fill(); g.stroke();
+      g.fillStyle = '#1b4a3e'; g.fillRect(13, 15, 18, 16);
+      g.save(); g.shadowColor = '#06d6a0'; g.shadowBlur = 8;
+      g.fillStyle = '#d9fff4'; g.fillRect(19.5, 17, 5, 12); g.fillRect(16, 20.5, 12, 5); g.restore();
+    }
+    function paintAmmo(g) {
+      const hg = g.createRadialGradient(22, 22, 2, 22, 22, 22);
+      hg.addColorStop(0, 'rgba(76,201,240,.55)');
+      hg.addColorStop(1, 'rgba(76,201,240,0)');
+      g.fillStyle = hg;
+      g.beginPath(); g.arc(22, 22, 22, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#101d33'; g.strokeStyle = '#4cc9f0'; g.lineWidth = 2;
+      g.beginPath(); g.rect(13, 8, 18, 28); g.fill(); g.stroke();
+      g.fillStyle = '#ffd166'; g.fillRect(16, 11, 12, 4);
+      g.save(); g.shadowColor = '#4cc9f0'; g.shadowBlur = 8; g.fillStyle = '#4cc9f0';
+      g.beginPath(); g.moveTo(25, 17); g.lineTo(18, 25); g.lineTo(22, 25); g.lineTo(19, 33); g.lineTo(27, 23); g.lineTo(23, 23); g.closePath(); g.fill(); g.restore();
+    }
+    function paintBolt(g) {
+      const rg = g.createRadialGradient(16, 16, 1, 16, 16, 15);
+      rg.addColorStop(0, 'rgba(255,255,255,1)');
+      rg.addColorStop(0.3, 'rgba(255,190,120,.95)');
+      rg.addColorStop(0.65, 'rgba(247,37,133,.7)');
+      rg.addColorStop(1, 'rgba(247,37,133,0)');
+      g.fillStyle = rg;
+      g.beginPath(); g.arc(16, 16, 15, 0, Math.PI * 2); g.fill();
+    }
+    function paintBoom(g) {
+      const rg = g.createRadialGradient(36, 36, 2, 36, 36, 34);
+      rg.addColorStop(0, 'rgba(255,255,255,1)');
+      rg.addColorStop(0.25, 'rgba(255,209,102,.95)');
+      rg.addColorStop(0.55, 'rgba(255,107,74,.7)');
+      rg.addColorStop(1, 'rgba(247,37,133,0)');
+      g.fillStyle = rg;
+      g.beginPath(); g.arc(36, 36, 34, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(255,230,180,.85)'; g.lineWidth = 2;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        g.beginPath();
+        g.moveTo(36 + Math.cos(a) * 8, 36 + Math.sin(a) * 8);
+        g.lineTo(36 + Math.cos(a) * 28, 36 + Math.sin(a) * 28);
+        g.stroke();
+      }
+    }
+    function flashVersion(src) {
+      const c = makeCanvas(src.width, src.height);
+      const g = c.getContext('2d');
+      g.drawImage(src, 0, 0);
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = 'rgba(255,255,255,0.9)';
+      g.fillRect(0, 0, c.width, c.height);
+      return c;
+    }
+    function makeSprite(w, h, paint) {
+      const c = makeCanvas(w, h);
+      paint(c.getContext('2d'));
+      return c;
+    }
+    const SPR = {};
+    SPR.grunt = [makeSprite(64, 80, paintGrunt)];
+    SPR.gruntFlash = flashVersion(SPR.grunt[0]);
+    SPR.brute = [makeSprite(72, 92, paintBrute)];
+    SPR.bruteFlash = flashVersion(SPR.brute[0]);
+    SPR.health = makeSprite(44, 44, paintHealth);
+    SPR.ammo = makeSprite(44, 44, paintAmmo);
+    SPR.bolt = makeSprite(32, 32, paintBolt);
+    SPR.boom = makeSprite(72, 72, paintBoom);
+
+    /* ---------- Game state ---------- */
+    let state = null;
+    let player = { x: startX, y: startY };
+    let yaw = -Math.PI / 2;
+    let score = 0, best = 0, wave = 0, health = 100, ammo = MAX_AMMO;
+    let enemies = [], pickups = [], bolts = [], effects = [];
+    let flow = [], flowTimer = 0, flowPcx = -1, flowPcy = -1;
+    let waveDelay = 0, gameTime = 0;
+    let fireCd = 0, muzzle = 0, recoil = 0, hurtFlash = 0;
+    let hitMarker = 0, hitKill = false, bobTime = 0, lastShot = -10;
+    let mouseDown = false, dragId = null, dragX = 0;
+    let banner = '', bannerTime = 0, notice = '', noticeTime = 0;
+    let audioCtx = null;
+    const zbuffer = new Float32Array(W);
+    const STEP = 2;
+
+    const ceilGrad = ctx.createLinearGradient(0, 0, 0, H / 2);
+    ceilGrad.addColorStop(0, '#05070f');
+    ceilGrad.addColorStop(0.72, '#0b1124');
+    ceilGrad.addColorStop(1, '#1a1c3d');
+    const floorGrad = ctx.createLinearGradient(0, H / 2, 0, H);
+    floorGrad.addColorStop(0, '#141c33');
+    floorGrad.addColorStop(1, '#05070f');
+    const damageGrad = ctx.createRadialGradient(W / 2, H / 2, H * 0.22, W / 2, H / 2, W * 0.62);
+    damageGrad.addColorStop(0, 'rgba(247,37,133,0)');
+    damageGrad.addColorStop(0.65, 'rgba(247,37,133,.22)');
+    damageGrad.addColorStop(1, 'rgba(247,37,133,.9)');
+
+    /* ---------- Audio ---------- */
+    function ensureAudio() {
+      if (audioCtx) {
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        return;
+      }
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      } catch (e) { audioCtx = null; }
+    }
+    function tone(freq, dur, type, vol, endFreq) {
+      if (!audioCtx) return;
+      try {
+        const t = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type || 'square';
+        osc.frequency.setValueAtTime(freq, t);
+        if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(vol || 0.05, t + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + dur + 0.03);
+      } catch (e) { /* audio unavailable */ }
+    }
+    function sfx(name) {
+      if (!audioCtx) return;
+      if (name === 'shoot') {
+        tone(720, 0.09, 'sawtooth', 0.045, 140);
+        tone(180, 0.07, 'square', 0.025, 60);
+      } else if (name === 'hit') {
+        tone(980, 0.05, 'square', 0.03, 620);
+      } else if (name === 'kill') {
+        tone(520, 0.08, 'square', 0.045, 260);
+        setTimeout(() => tone(880, 0.1, 'triangle', 0.04, 1200), 50);
+      } else if (name === 'hurt') {
+        tone(150, 0.22, 'sawtooth', 0.075, 60);
+      } else if (name === 'pickup') {
+        tone(520, 0.08, 'triangle', 0.045, 780);
+        setTimeout(() => tone(780, 0.1, 'triangle', 0.045, 1040), 60);
+      } else if (name === 'wave') {
+        tone(330, 0.14, 'triangle', 0.045, 440);
+        setTimeout(() => tone(440, 0.18, 'triangle', 0.045, 660), 110);
+      } else if (name === 'over') {
+        tone(220, 0.5, 'sawtooth', 0.06, 50);
+      } else if (name === 'empty') {
+        tone(120, 0.05, 'square', 0.02, 90);
+      }
+    }
+
+    /* ---------- HUD ---------- */
+    function updateHud() {
+      scoreEl.textContent = fmt(score);
+      waveEl.textContent = String(Math.max(1, wave));
+      healthEl.textContent = String(Math.max(0, Math.ceil(health)));
+      ammoEl.textContent = String(Math.max(0, Math.floor(ammo)));
+      bestEl.textContent = fmt(Math.max(best, score));
+    }
+
+    /* ---------- Flow field (enemy pathfinding) ---------- */
+    function buildFlow() {
+      flow = [];
+      for (let y = 0; y < ROWS; y++) flow.push(new Int16Array(COLS).fill(-1));
+      const sx = Math.floor(player.x), sy = Math.floor(player.y);
+      if (blockedCell(sx, sy)) return;
+      flow[sy][sx] = 0;
+      const queue = [[sx, sy]];
+      for (let head = 0; head < queue.length; head++) {
+        const cur = queue[head];
+        const cx = cur[0], cy = cur[1];
+        const nd = flow[cy][cx] + 1;
+        for (let i = 0; i < DIRS.length; i++) {
+          const nx = cx + DIRS[i][0], ny = cy + DIRS[i][1];
+          if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+          if (blockedCell(nx, ny) || flow[ny][nx] !== -1) continue;
+          flow[ny][nx] = nd;
+          queue.push([nx, ny]);
+        }
+      }
+    }
+
+    /* ---------- Ray helpers ---------- */
+    function castWall(ox, oy, rdx, rdy) {
+      let mapX = Math.floor(ox), mapY = Math.floor(oy);
+      const deltaX = rdx === 0 ? 1e30 : Math.abs(1 / rdx);
+      const deltaY = rdy === 0 ? 1e30 : Math.abs(1 / rdy);
+      let stepX, stepY, sideDistX, sideDistY;
+      if (rdx < 0) { stepX = -1; sideDistX = (ox - mapX) * deltaX; }
+      else { stepX = 1; sideDistX = (mapX + 1 - ox) * deltaX; }
+      if (rdy < 0) { stepY = -1; sideDistY = (oy - mapY) * deltaY; }
+      else { stepY = 1; sideDistY = (mapY + 1 - oy) * deltaY; }
+      let side = 0;
+      for (let i = 0; i < 96; i++) {
+        if (sideDistX < sideDistY) { sideDistX += deltaX; mapX += stepX; side = 0; }
+        else { sideDistY += deltaY; mapY += stepY; side = 1; }
+        if (blockedCell(mapX, mapY)) break;
+      }
+      const dist = side === 0 ? sideDistX - deltaX : sideDistY - deltaY;
+      return Math.max(0, dist);
+    }
+
+    /* ---------- Spawning ---------- */
+    function randomFloorSpot(minPlayerDist) {
+      for (let tries = 0; tries < 200; tries++) {
+        const cell = floorCells[rand(floorCells.length)];
+        const x = cell[0] + 0.5 + (Math.random() - 0.5) * 0.36;
+        const y = cell[1] + 0.5 + (Math.random() - 0.5) * 0.36;
+        if (Math.hypot(x - player.x, y - player.y) < minPlayerDist) continue;
+        if (!canOccupy(x, y, 0.3)) continue;
+        let blocked = false;
+        for (const e of enemies) if (Math.hypot(e.x - x, e.y - y) < 0.8) { blocked = true; break; }
+        if (blocked) continue;
+        return { x, y };
+      }
+      const cell = floorCells[rand(floorCells.length)];
+      return { x: cell[0] + 0.5, y: cell[1] + 0.5 };
+    }
+    function spawnEnemy(type, x, y) {
+      const brute = type === 'brute';
+      const hp = brute ? 130 + wave * 10 : 60 + wave * 4;
+      enemies.push({
+        type, x, y, hp, maxHp: hp,
+        speed: brute ? 1.15 : 1.75 + Math.min(wave * 0.04, 0.3),
+        r: brute ? 0.3 : 0.23,
+        radius: brute ? 0.52 : 0.36,
+        points: brute ? 250 : 100,
+        atkCd: 0.9 + Math.random() * 1.2,
+        spawnT: 0.35,
+        hurt: 0,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+    function spawnPickup(type, x, y) {
+      pickups.push({ type, x, y, phase: Math.random() * Math.PI * 2 });
+    }
+    function nextWave() {
+      wave++;
+      const grunts = Math.min(8, 3 + wave);
+      const brutes = Math.max(0, Math.min(3, Math.floor((wave - 1) / 2)));
+      for (let i = 0; i < grunts; i++) {
+        const spot = randomFloorSpot(5);
+        spawnEnemy('grunt', spot.x, spot.y);
+      }
+      for (let i = 0; i < brutes; i++) {
+        const spot = randomFloorSpot(6);
+        spawnEnemy('brute', spot.x, spot.y);
+      }
+      const healthSpot = randomFloorSpot(3);
+      spawnPickup('health', healthSpot.x, healthSpot.y);
+      const ammoSpot = randomFloorSpot(3);
+      spawnPickup('ammo', ammoSpot.x, ammoSpot.y);
+      banner = 'WAVE ' + wave + (brutes > 0 ? '  ·  BRUTE INBOUND' : '  ·  HOSTILES INBOUND');
+      bannerTime = 2.1;
+      updateHud();
+    }
+    function waveCleared() {
+      waveDelay = 1.8;
+      const bonus = 100 + wave * 50;
+      score += bonus;
+      health = Math.min(100, health + 8);
+      banner = 'WAVE ' + wave + ' CLEARED  ·  +' + bonus;
+      bannerTime = 1.8;
+      sfx('wave');
+      updateHud();
+    }
+
+    /* ---------- Combat ---------- */
+    function addEffect(x, y, img, h, elev, life, kind) {
+      effects.push({ x, y, img, h, elev, life, max: life, kind: kind || 'fade' });
+    }
+    function tryShoot() {
+      if (state !== 'playing' || fireCd > 0) return;
+      if (ammo < 1) {
+        if (fireCd <= 0) { sfx('empty'); fireCd = 0.25; }
+        return;
+      }
+      fireCd = 0.155;
+      ammo -= 1;
+      lastShot = gameTime;
+      muzzle = 0.07;
+      recoil = 1;
+      sfx('shoot');
+      const dirX = Math.cos(yaw), dirY = Math.sin(yaw);
+      const rightX = -dirY, rightY = dirX;
+      let target = null, targetT = castWall(player.x, player.y, dirX, dirY);
+      for (const e of enemies) {
+        const dx = e.x - player.x, dy = e.y - player.y;
+        const forward = dx * dirX + dy * dirY;
+        if (forward <= 0.15 || forward >= targetT) continue;
+        const lateral = Math.abs(dx * rightX + dy * rightY);
+        if (lateral <= e.radius) { target = e; targetT = forward; }
+      }
+      if (target) {
+        target.hp -= DAMAGE;
+        target.hurt = 0.14;
+        hitMarker = 0.14;
+        hitKill = target.hp <= 0;
+        addEffect(target.x, target.y, SPR.bolt, 0.42, 0.5, 0.13, 'fade');
+        if (target.hp <= 0) {
+          const idx = enemies.indexOf(target);
+          if (idx >= 0) enemies.splice(idx, 1);
+          score += target.points;
+          sfx('kill');
+          addEffect(target.x, target.y, SPR.boom, 1.15, 0.25, 0.3, 'boom');
+          if (Math.random() < 0.45) {
+            const needHealth = health < 70;
+            const needAmmo = ammo < MAX_AMMO - 8;
+            let type = Math.random() < (needHealth ? 0.6 : 0.35) ? 'health' : 'ammo';
+            if (type === 'ammo' && !needAmmo) type = 'health';
+            if (type === 'health' && !needHealth && Math.random() < 0.5) type = 'ammo';
+            spawnPickup(type, target.x, target.y);
+          }
+          if (enemies.length === 0 && waveDelay <= 0) waveCleared();
+        } else {
+          sfx('hit');
+        }
+      } else {
+        const ix = player.x + dirX * (targetT - 0.06);
+        const iy = player.y + dirY * (targetT - 0.06);
+        hitMarker = 0;
+        addEffect(ix, iy, SPR.bolt, 0.28, 0.5, 0.11, 'fade');
+      }
+      updateHud();
+    }
+    function hurtPlayer(amount) {
+      if (state !== 'playing') return;
+      health -= amount;
+      hurtFlash = 0.75;
+      sfx('hurt');
+      if (health <= 0) {
+        health = 0;
+        state = 'over';
+        best = submitBest('fps', score);
+        mouseDown = false;
+        dragId = null;
+        if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
+        sfx('over');
+      }
+      updateHud();
+    }
+    function spawnBolt(enemy) {
+      const dx = player.x - enemy.x, dy = player.y - enemy.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const speed = enemy.type === 'brute' ? 4.0 : 4.8;
+      const spread = (Math.random() - 0.5) * 0.12;
+      const ca = Math.cos(spread), sa = Math.sin(spread);
+      const nx = (dx * ca - dy * sa) / dist;
+      const ny = (dx * sa + dy * ca) / dist;
+      bolts.push({
+        x: enemy.x + nx * 0.3, y: enemy.y + ny * 0.3,
+        vx: nx * speed, vy: ny * speed,
+        life: 2.4,
+        dmg: enemy.type === 'brute' ? 14 : 9
+      });
+    }
+    function moveBody(obj, dx, dy, r) {
+      if (canOccupy(obj.x + dx, obj.y, r)) obj.x += dx;
+      if (canOccupy(obj.x, obj.y + dy, r)) obj.y += dy;
+    }
+
+    /* ---------- Update ---------- */
+    function update(dt) {
+      gameTime += dt;
+      fireCd = Math.max(0, fireCd - dt);
+      muzzle = Math.max(0, muzzle - dt);
+      recoil = Math.max(0, recoil - dt * 7);
+      hurtFlash = Math.max(0, hurtFlash - dt * 1.8);
+      hitMarker = Math.max(0, hitMarker - dt);
+      bannerTime = Math.max(0, bannerTime - dt);
+      noticeTime = Math.max(0, noticeTime - dt);
+
+      if (ammo < MAX_AMMO && gameTime - lastShot > 0.55) {
+        ammo = Math.min(MAX_AMMO, ammo + 7 * dt);
+      }
+
+      let turn = 0;
+      if (App.keys.has('ArrowRight') || App.keys.has('KeyE')) turn += 1;
+      if (App.keys.has('ArrowLeft') || App.keys.has('KeyQ')) turn -= 1;
+      if (turn) yaw += turn * 2.5 * dt;
+
+      let fwd = 0, strafe = 0;
+      if (App.keys.has('KeyW') || App.keys.has('ArrowUp')) fwd += 1;
+      if (App.keys.has('KeyS') || App.keys.has('ArrowDown')) fwd -= 1;
+      if (App.keys.has('KeyD')) strafe += 1;
+      if (App.keys.has('KeyA')) strafe -= 1;
+      if (fwd || strafe) {
+        const dirX = Math.cos(yaw), dirY = Math.sin(yaw);
+        const rightX = -dirY, rightY = dirX;
+        let mx = dirX * fwd + rightX * strafe;
+        let my = dirY * fwd + rightY * strafe;
+        const len = Math.hypot(mx, my) || 1;
+        const step = 3.05 * dt;
+        mx = (mx / len) * step;
+        my = (my / len) * step;
+        if (canOccupy(player.x + mx, player.y, PLAYER_R)) player.x += mx;
+        if (canOccupy(player.x, player.y + my, PLAYER_R)) player.y += my;
+        bobTime += dt * 10;
+      }
+
+      if (App.keys.has('Space') || mouseDown) tryShoot();
+
+      flowTimer -= dt;
+      const pcx = Math.floor(player.x), pcy = Math.floor(player.y);
+      if (flowTimer <= 0 || pcx !== flowPcx || pcy !== flowPcy) {
+        buildFlow();
+        flowTimer = 0.25;
+        flowPcx = pcx;
+        flowPcy = pcy;
+      }
+
+      // enemies
+      for (const e of enemies) {
+        e.hurt = Math.max(0, e.hurt - dt);
+        if (e.spawnT > 0) { e.spawnT -= dt; continue; }
+        e.atkCd = Math.max(0, e.atkCd - dt);
+        const dx = player.x - e.x, dy = player.y - e.y;
+        const dist = Math.hypot(dx, dy) || 0.001;
+        const los = hasLOS(e.x, e.y, player.x, player.y);
+        if (dist > 1.05) {
+          let tx = player.x, ty = player.y;
+          if (!(los && dist < 3.5)) {
+            const ex = Math.floor(e.x), ey = Math.floor(e.y);
+            const pxCell = Math.floor(player.x), pyCell = Math.floor(player.y);
+            if (!(ex === pxCell && ey === pyCell)) {
+              let bestD = Infinity, found = false;
+              for (let i = 0; i < DIRS.length; i++) {
+                const nx = ex + DIRS[i][0], ny = ey + DIRS[i][1];
+                if (blockedCell(nx, ny)) continue;
+                const d = flow[ny] ? flow[ny][nx] : -1;
+                if (d >= 0 && d < bestD) {
+                  bestD = d; tx = nx + 0.5; ty = ny + 0.5; found = true;
+                }
+              }
+              if (!found) { tx = player.x; ty = player.y; }
+            }
+          }
+          const vx = tx - e.x, vy = ty - e.y;
+          const vlen = Math.hypot(vx, vy);
+          if (vlen > 0.02) {
+            const step = Math.min(e.speed * dt, vlen);
+            moveBody(e, (vx / vlen) * step, (vy / vlen) * step, e.r);
+          }
+        }
+        // separation from other enemies
+        for (const o of enemies) {
+          if (o === e) continue;
+          const sx = e.x - o.x, sy = e.y - o.y;
+          const sd = Math.hypot(sx, sy);
+          const minD = e.r + o.r + 0.12;
+          if (sd > 0.001 && sd < minD) {
+            const push = (minD - sd) * 0.5;
+            moveBody(e, (sx / sd) * push, (sy / sd) * push, e.r);
+          }
+        }
+        if (los && dist < 1.3 && e.atkCd <= 0) {
+          e.atkCd = e.type === 'brute' ? 1.15 : 0.95;
+          hurtPlayer(e.type === 'brute' ? 16 : 8);
+        } else if (los && dist >= 1.4 && dist < 8 && e.atkCd <= 0) {
+          e.atkCd = (e.type === 'brute' ? 1.9 : 2.5) + Math.random() * 0.8;
+          spawnBolt(e);
+        }
+        if (state !== 'playing') break;
+      }
+      if (state !== 'playing') return;
+
+      // enemy plasma bolts
+      for (let i = bolts.length - 1; i >= 0; i--) {
+        const b = bolts[i];
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.life -= dt;
+        if (b.life <= 0 || blockedAt(b.x, b.y)) {
+          addEffect(b.x, b.y, SPR.bolt, 0.3, 0.42, 0.12, 'fade');
+          bolts.splice(i, 1);
+          continue;
+        }
+        if (Math.hypot(b.x - player.x, b.y - player.y) < 0.38) {
+          addEffect(b.x, b.y, SPR.bolt, 0.42, 0.45, 0.16, 'fade');
+          bolts.splice(i, 1);
+          hurtPlayer(b.dmg);
+          if (state !== 'playing') break;
+        }
+      }
+      if (state !== 'playing') return;
+
+      // pickups
+      for (let i = pickups.length - 1; i >= 0; i--) {
+        const p = pickups[i];
+        if (Math.hypot(p.x - player.x, p.y - player.y) > 0.52) continue;
+        if (p.type === 'health') {
+          if (health >= 100) continue;
+          health = Math.min(100, health + 25);
+          notice = '+25 HEALTH'; noticeTime = 1.1;
+        } else {
+          if (ammo >= MAX_AMMO - 0.5) continue;
+          ammo = Math.min(MAX_AMMO, ammo + 15);
+          notice = '+15 AMMO'; noticeTime = 1.1;
+        }
+        pickups.splice(i, 1);
+        sfx('pickup');
+        updateHud();
+      }
+
+      // effects
+      for (let i = effects.length - 1; i >= 0; i--) {
+        effects[i].life -= dt;
+        if (effects[i].life <= 0) effects.splice(i, 1);
+      }
+
+      // next wave timing
+      if (state === 'playing' && waveDelay > 0) {
+        waveDelay -= dt;
+        if (waveDelay <= 0) {
+          waveDelay = 0;
+          nextWave();
+        }
+      }
+    }
+
+    /* ---------- Rendering ---------- */
+    function render() {
+      const dirX = Math.cos(yaw), dirY = Math.sin(yaw);
+      const planeX = -dirY * FOV, planeY = dirX * FOV;
+
+      // backdrop
+      ctx.fillStyle = ceilGrad;
+      ctx.fillRect(0, 0, W, H / 2);
+      ctx.fillStyle = floorGrad;
+      ctx.fillRect(0, H / 2, W, H / 2);
+      ctx.fillStyle = 'rgba(76,201,240,0.10)';
+      ctx.fillRect(0, H / 2 - 2, W, 4);
+
+      // walls (DDA raycasting)
+      for (let sx = 0; sx < W; sx += STEP) {
+        const cameraX = (2 * (sx + STEP / 2)) / W - 1;
+        const rayDirX = dirX + planeX * cameraX;
+        const rayDirY = dirY + planeY * cameraX;
+        let mapX = Math.floor(player.x), mapY = Math.floor(player.y);
+        const deltaX = rayDirX === 0 ? 1e30 : Math.abs(1 / rayDirX);
+        const deltaY = rayDirY === 0 ? 1e30 : Math.abs(1 / rayDirY);
+        let stepX, stepY, sideDistX, sideDistY;
+        if (rayDirX < 0) { stepX = -1; sideDistX = (player.x - mapX) * deltaX; }
+        else { stepX = 1; sideDistX = (mapX + 1 - player.x) * deltaX; }
+        if (rayDirY < 0) { stepY = -1; sideDistY = (player.y - mapY) * deltaY; }
+        else { stepY = 1; sideDistY = (mapY + 1 - player.y) * deltaY; }
+        let side = 0;
+        for (let i = 0; i < 96; i++) {
+          if (sideDistX < sideDistY) { sideDistX += deltaX; mapX += stepX; side = 0; }
+          else { sideDistY += deltaY; mapY += stepY; side = 1; }
+          if (blockedCell(mapX, mapY)) break;
+        }
+        const perpWallDist = Math.max(0.0001, side === 0 ? sideDistX - deltaX : sideDistY - deltaY);
+        let wallX = side === 0 ? player.y + perpWallDist * rayDirY : player.x + perpWallDist * rayDirX;
+        wallX -= Math.floor(wallX);
+        const ch = cellChar(mapX, mapY);
+        const pal = WALL_PAL[ch] || WALL_PAL['#'];
+        const lineH = H / perpWallDist;
+        const drawStart = Math.floor(H / 2 - lineH / 2);
+        let shade = clamp(1.35 - perpWallDist * 0.085, 0.16, 1);
+        if (side === 1) shade *= 0.72;
+        let col;
+        if (wallX > 0.44 && wallX < 0.56) {
+          col = pal.accent;
+        } else if (wallX < 0.055 || wallX > 0.945) {
+          col = pal.dark;
+        } else {
+          col = pal.base;
+          // subtle panel variation
+          const v = ((mapX * 7 + mapY * 13) % 3) * 0.05 - 0.05;
+          shade = clamp(shade + v, 0.12, 1);
+        }
+        ctx.fillStyle = 'rgb(' + Math.round(col[0] * shade) + ',' + Math.round(col[1] * shade) + ',' + Math.round(col[2] * shade) + ')';
+        ctx.fillRect(sx, drawStart, STEP, Math.ceil(lineH));
+        // wall trim details
+        ctx.fillStyle = 'rgba(0,0,0,0.26)';
+        ctx.fillRect(sx, drawStart + lineH * 0.1, STEP, Math.max(1, lineH * 0.035));
+        ctx.fillRect(sx, drawStart + lineH * 0.86, STEP, Math.max(1, lineH * 0.04));
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        ctx.fillRect(sx, drawStart, STEP, Math.max(1, lineH * 0.025));
+        for (let k = 0; k < STEP; k++) zbuffer[sx + k] = perpWallDist;
+      }
+
+      // sprites
+      const sprites = [];
+      for (const e of enemies) {
+        const img = (e.hurt > 0 || e.spawnT > 0) ? (e.type === 'brute' ? SPR.bruteFlash : SPR.gruntFlash) : (e.type === 'brute' ? SPR.brute : SPR.grunt);
+        sprites.push({
+          x: e.x, y: e.y, img,
+          h: e.type === 'brute' ? 0.95 : 0.78,
+          elev: 0.03 + Math.sin(gameTime * 2.4 + e.phase) * 0.035,
+          alpha: 1
+        });
+      }
+      for (const p of pickups) {
+        sprites.push({
+          x: p.x, y: p.y,
+          img: p.type === 'health' ? SPR.health : SPR.ammo,
+          h: 0.32,
+          elev: 0.05 + Math.sin(gameTime * 3 + p.phase) * 0.035,
+          alpha: 1
+        });
+      }
+      for (const b of bolts) {
+        sprites.push({ x: b.x, y: b.y, img: SPR.bolt, h: 0.26, elev: 0.48, alpha: 1 });
+      }
+      for (const fx of effects) {
+        const t = clamp(fx.life / fx.max, 0, 1);
+        sprites.push({
+          x: fx.x, y: fx.y, img: fx.img,
+          h: fx.kind === 'boom' ? fx.h * (1.25 - t * 0.35) : fx.h,
+          elev: fx.elev || 0.3,
+          alpha: t
+        });
+      }
+      const invDet = 1 / (planeX * dirY - dirX * planeY);
+      for (const s of sprites) {
+        const relX = s.x - player.x, relY = s.y - player.y;
+        s.tx = invDet * (dirY * relX - dirX * relY);
+        s.ty = invDet * (-planeY * relX + planeX * relY);
+      }
+      sprites.sort((a, b) => b.ty - a.ty);
+      for (const s of sprites) {
+        if (s.ty <= 0.16) continue;
+        const img = s.img;
+        const centerX = (W / 2) * (1 + s.tx / s.ty);
+        const wallH = H / s.ty;
+        const hPx = wallH * s.h;
+        const wPx = hPx * (img.width / img.height);
+        const floorY = H / 2 + wallH * 0.5;
+        const bottom = floorY - wallH * s.elev;
+        const top = bottom - hPx;
+        const left = centerX - wPx / 2;
+        const x0 = Math.max(0, Math.floor(left));
+        const x1 = Math.min(W, Math.ceil(left + wPx));
+        if (x1 <= x0) continue;
+        ctx.save();
+        ctx.globalAlpha = s.alpha;
+        let segStart = -1;
+        for (let sx = x0; sx < x1; sx++) {
+          const visible = s.ty < zbuffer[sx] - 0.02;
+          if (visible && segStart === -1) segStart = sx;
+          if ((!visible || sx === x1 - 1) && segStart !== -1) {
+            const segEnd = visible && sx === x1 - 1 ? sx + 1 : sx;
+            const srcXA = clamp(Math.floor(((segStart - left) / wPx) * img.width), 0, img.width - 1);
+            const srcXB = clamp(Math.ceil(((segEnd - left) / wPx) * img.width), srcXA + 1, img.width);
+            const destX = left + (srcXA / img.width) * wPx;
+            const destW = ((srcXB - srcXA) / img.width) * wPx;
+            ctx.drawImage(img, srcXA, 0, srcXB - srcXA, img.height, destX, top, destW, hPx);
+            segStart = -1;
+          }
+        }
+        ctx.restore();
+      }
+
+      // damage vignette / low health pulse
+      if (state === 'playing' || state === 'paused' || state === 'over') {
+        const pulse = health < 30 && state === 'playing' ? 0.22 + Math.sin(gameTime * 6) * 0.08 : 0;
+        const a = clamp(hurtFlash * 1.5 + pulse, 0, 0.95);
+        if (a > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = a;
+          ctx.fillStyle = damageGrad;
+          ctx.fillRect(0, 0, W, H);
+          ctx.restore();
+        }
+      }
+
+      // weapon
+      drawWeapon();
+
+      // HUD crosshair & minimap (hide on ready/over overlays)
+      if (state === 'playing' || state === 'paused') {
+        drawMinimap();
+        drawHostilesBadge();
+        drawCrosshair();
+        drawBanner();
+        if (noticeTime > 0) {
+          const a = clamp(noticeTime / 0.35, 0, 1);
+          ctx.save();
+          ctx.globalAlpha = a;
+          centerText(ctx, notice, W / 2, 130, '700 16px ' + 'ui-monospace, monospace', '#9dffdf');
+          ctx.restore();
+        }
+      }
+
+      // overlays
+      if (state === 'ready') {
+        drawOverlay('STRIKE 3D', [
+          'Rogue war machines have overrun the neon grid. Clear every wave.',
+          'Click / Space / Enter to deploy  ·  Click the arena to capture the mouse',
+          'WASD move · Mouse or ← → look · Click / Space fire · P pause · R restart'
+        ], '#ff8a5c');
+      } else if (state === 'paused') {
+        drawOverlay('PAUSED', [
+          'Press P or click to resume',
+          'R restart · Esc back to menu'
+        ], '#ffd166');
+      } else if (state === 'over') {
+        drawOverlay('SYSTEM FAILURE', [
+          'Score ' + fmt(score) + '  ·  Wave ' + Math.max(1, wave) + '  ·  Best ' + fmt(Math.max(best, score)),
+          'Click / Space / Enter to redeploy  ·  R restart'
+        ], '#f72585');
+      }
+    }
+
+    function drawWeapon() {
+      const moving = state === 'playing' && (App.keys.has('KeyW') || App.keys.has('KeyS') || App.keys.has('KeyA') || App.keys.has('KeyD') || App.keys.has('ArrowUp') || App.keys.has('ArrowDown'));
+      const bob = moving ? Math.sin(bobTime) * 5 : Math.sin(gameTime * 1.6) * 1.5;
+      const bobY = moving ? Math.abs(Math.cos(bobTime)) * 4 : Math.sin(gameTime * 1.6) * 1.2;
+      const rec = recoil * 16;
+      ctx.save();
+      ctx.translate(W / 2 + bob, H + bobY + rec);
+      // muzzle flash
+      if (muzzle > 0) {
+        const t = clamp(muzzle / 0.07, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = t;
+        const fg = ctx.createRadialGradient(0, -204, 2, 0, -204, 64);
+        fg.addColorStop(0, 'rgba(255,255,255,1)');
+        fg.addColorStop(0.3, 'rgba(255,214,120,.9)');
+        fg.addColorStop(0.65, 'rgba(255,107,74,.55)');
+        fg.addColorStop(1, 'rgba(255,107,74,0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath(); ctx.arc(0, -204, 64 * (0.7 + t * 0.4), 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,240,200,.85)';
+        ctx.lineWidth = 3;
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2 + 0.4;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * 18, -204 + Math.sin(a) * 18);
+          ctx.lineTo(Math.cos(a) * 52, -204 + Math.sin(a) * 52);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      // barrel
+      const barrelGrad = ctx.createLinearGradient(-24, 0, 24, 0);
+      barrelGrad.addColorStop(0, '#0a0f1b');
+      barrelGrad.addColorStop(0.5, '#2c3a56');
+      barrelGrad.addColorStop(1, '#0a0f1b');
+      ctx.fillStyle = barrelGrad;
+      ctx.fillRect(-22, -188, 44, 86);
+      ctx.fillStyle = '#3b4a6b';
+      ctx.fillRect(-22, -176, 44, 5);
+      ctx.fillRect(-22, -130, 44, 5);
+      // muzzle ring
+      ctx.fillStyle = '#131b2d';
+      ctx.strokeStyle = '#4cc9f0';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-28, -200, 56, 15);
+      ctx.strokeRect(-28, -200, 56, 15);
+      // glowing barrel strip
+      ctx.save();
+      ctx.shadowColor = '#4cc9f0';
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = '#4cc9f0';
+      ctx.fillRect(-5, -170, 10, 46);
+      ctx.restore();
+      // body
+      ctx.beginPath();
+      ctx.moveTo(-66, 10);
+      ctx.lineTo(-46, -112);
+      ctx.lineTo(46, -112);
+      ctx.lineTo(66, 10);
+      ctx.closePath();
+      const bodyGrad = ctx.createLinearGradient(0, -112, 0, 10);
+      bodyGrad.addColorStop(0, '#2d3a57');
+      bodyGrad.addColorStop(1, '#0f1524');
+      ctx.fillStyle = bodyGrad;
+      ctx.fill();
+      ctx.strokeStyle = '#4cc9f0';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // rails
+      ctx.fillStyle = '#19223a';
+      ctx.fillRect(-59, -90, 14, 58);
+      ctx.fillRect(45, -90, 14, 58);
+      ctx.fillStyle = 'rgba(76,201,240,.35)';
+      ctx.fillRect(-55, -84, 6, 44);
+      ctx.fillRect(49, -84, 6, 44);
+      // energy cell
+      ctx.save();
+      ctx.shadowColor = '#ffd166';
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = '#ffd166';
+      ctx.fillRect(-13, -88, 26, 34);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(255,255,255,.55)';
+      ctx.fillRect(-8, -82, 6, 22);
+      // panel lines
+      ctx.strokeStyle = 'rgba(76,201,240,.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-38, -26);
+      ctx.lineTo(38, -26);
+      ctx.stroke();
+      // top sight
+      ctx.fillStyle = '#0b1120';
+      ctx.fillRect(-8, -124, 16, 14);
+      ctx.fillStyle = '#4cc9f0';
+      ctx.fillRect(-2, -128, 4, 4);
+      ctx.restore();
+    }
+
+    function drawCrosshair() {
+      const cx = W / 2, cy = H / 2;
+      const gap = 6 + recoil * 5;
+      const len = 8;
+      const hit = hitMarker > 0;
+      const color = hit ? (hitKill ? '#ff5d47' : '#ffd166') : 'rgba(225,244,255,.92)';
+      ctx.save();
+      ctx.lineCap = 'butt';
+      ctx.strokeStyle = 'rgba(0,0,0,.55)';
+      ctx.lineWidth = 4;
+      drawCrossLines(cx, cy, gap, len);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      drawCrossLines(cx, cy, gap, len);
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(cx, cy, 1.8, 0, Math.PI * 2); ctx.fill();
+      if (hit) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        const d = 12;
+        ctx.beginPath();
+        ctx.moveTo(cx - d, cy - d); ctx.lineTo(cx - d + 5, cy - d + 5);
+        ctx.moveTo(cx + d, cy - d); ctx.lineTo(cx + d - 5, cy - d + 5);
+        ctx.moveTo(cx - d, cy + d); ctx.lineTo(cx - d + 5, cy + d - 5);
+        ctx.moveTo(cx + d, cy + d); ctx.lineTo(cx + d - 5, cy + d - 5);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    function drawCrossLines(cx, cy, gap, len) {
+      ctx.beginPath();
+      ctx.moveTo(cx - gap - len, cy); ctx.lineTo(cx - gap, cy);
+      ctx.moveTo(cx + gap, cy); ctx.lineTo(cx + gap + len, cy);
+      ctx.moveTo(cx, cy - gap - len); ctx.lineTo(cx, cy - gap);
+      ctx.moveTo(cx, cy + gap); ctx.lineTo(cx, cy + gap + len);
+      ctx.stroke();
+    }
+
+    function drawMinimap() {
+      const cell = 5;
+      const mw = COLS * cell, mh = ROWS * cell;
+      const boxX = W - mw - 26, boxY = 14;
+      const ox = boxX + 8, oy = boxY + 8;
+      ctx.save();
+      ctx.fillStyle = 'rgba(7,10,19,.72)';
+      roundRect(ctx, boxX, boxY, mw + 16, mh + 16, 10);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(76,201,240,.35)';
+      ctx.lineWidth = 1;
+      roundRect(ctx, boxX, boxY, mw + 16, mh + 16, 10);
+      ctx.stroke();
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          const ch = grid[y][x];
+          if (ch === '#') ctx.fillStyle = 'rgba(88,110,152,.85)';
+          else if (ch === '=') ctx.fillStyle = 'rgba(140,108,200,.85)';
+          else if (ch === '%') ctx.fillStyle = 'rgba(214,160,64,.85)';
+          else ctx.fillStyle = 'rgba(76,201,240,.07)';
+          ctx.fillRect(ox + x * cell, oy + y * cell, cell, cell);
+        }
+      }
+      for (const p of pickups) {
+        ctx.fillStyle = p.type === 'health' ? '#06d6a0' : '#ffd166';
+        ctx.beginPath();
+        ctx.arc(ox + p.x * cell, oy + p.y * cell, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (const e of enemies) {
+        ctx.fillStyle = e.type === 'brute' ? '#f72585' : '#ff5d47';
+        ctx.beginPath();
+        ctx.arc(ox + e.x * cell, oy + e.y * cell, e.type === 'brute' ? 2.6 : 1.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // player arrow
+      const pxm = ox + player.x * cell, pym = oy + player.y * cell;
+      const dx = Math.cos(yaw), dy = Math.sin(yaw);
+      const rx = -dy, ry = dx;
+      ctx.fillStyle = '#4cc9f0';
+      ctx.beginPath();
+      ctx.moveTo(pxm + dx * 6, pym + dy * 6);
+      ctx.lineTo(pxm - dx * 4 + rx * 3.4, pym - dy * 4 + ry * 3.4);
+      ctx.lineTo(pxm - dx * 4 - rx * 3.4, pym - dy * 4 - ry * 3.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawHostilesBadge() {
+      const text = 'HOSTILES ' + String(enemies.length).padStart(2, '0');
+      ctx.save();
+      ctx.fillStyle = 'rgba(7,10,19,.72)';
+      roundRect(ctx, 14, 14, 148, 32, 9);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,107,74,.4)';
+      ctx.lineWidth = 1;
+      roundRect(ctx, 14, 14, 148, 32, 9);
+      ctx.stroke();
+      ctx.font = '700 14px ui-monospace, monospace';
+      ctx.fillStyle = '#ffb199';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 26, 31);
+      // health bar mini
+      const hx = 26, hy = 56, hw = 124, hh = 8;
+      ctx.fillStyle = 'rgba(7,10,19,.72)';
+      roundRect(ctx, 14, 48, 148, 24, 8);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.09)';
+      roundRect(ctx, hx, hy, hw, hh, 4);
+      ctx.fill();
+      const frac = clamp(health / 100, 0, 1);
+      const hcol = health > 55 ? '#06d6a0' : health > 25 ? '#ffd166' : '#f72585';
+      ctx.fillStyle = hcol;
+      roundRect(ctx, hx, hy, Math.max(2, hw * frac), hh, 4);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBanner() {
+      if (bannerTime <= 0 || !banner) return;
+      const a = clamp(bannerTime / 0.4, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '800 24px ui-monospace, monospace';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(5,8,18,.75)';
+      ctx.strokeText(banner, W / 2, 100);
+      ctx.fillStyle = '#ffd166';
+      ctx.fillText(banner, W / 2, 100);
+      ctx.restore();
+    }
+
+    function drawOverlay(title, lines, color) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(5,8,18,.74)';
+      ctx.fillRect(0, 0, W, H);
+      centerText(ctx, title, W / 2, H / 2 - 76, '850 44px system-ui, sans-serif', color);
+      lines.forEach((line, i) => {
+        centerText(ctx, line, W / 2, H / 2 - 18 + i * 30, '15px system-ui, sans-serif', '#c3cce6');
+      });
+      ctx.restore();
+    }
+
+    /* ---------- Lifecycle & input ---------- */
+    function reset() {
+      if (typeof score === 'number' && score > 0) best = submitBest('fps', score);
+      if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
+      state = 'ready';
+      player = { x: startX, y: startY };
+      yaw = -Math.PI / 2;
+      score = 0; wave = 0; health = 100; ammo = MAX_AMMO;
+      best = store.get('best:fps', 0);
+      enemies = []; pickups = []; bolts = []; effects = [];
+      flow = []; flowTimer = 0; flowPcx = -1; flowPcy = -1;
+      waveDelay = 0; gameTime = 0;
+      fireCd = 0; muzzle = 0; recoil = 0; hurtFlash = 0;
+      hitMarker = 0; hitKill = false; bobTime = 0; lastShot = -10;
+      mouseDown = false; dragId = null;
+      banner = ''; bannerTime = 0; notice = ''; noticeTime = 0;
+      updateHud();
+    }
+    function beginRun() {
+      if (state !== 'ready' && state !== 'over') return;
+      if (state === 'over') { reset(); }
+      state = 'playing';
+      score = 0; wave = 0; health = 100; ammo = MAX_AMMO;
+      enemies = []; pickups = []; bolts = []; effects = [];
+      waveDelay = 0; gameTime = 0; lastShot = -10; fireCd = 0.35;
+      player = { x: startX, y: startY };
+      yaw = -Math.PI / 2;
+      ensureAudio();
+      buildFlow();
+      flowPcx = Math.floor(player.x); flowPcy = Math.floor(player.y); flowTimer = 0.25;
+      nextWave();
+      updateHud();
+    }
+    function pause() {
+      if (state !== 'playing') return;
+      state = 'paused';
+      mouseDown = false; dragId = null;
+      App.keys.clear();
+      if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
+    }
+    function togglePause() {
+      if (state === 'playing') pause();
+      else if (state === 'paused') { state = 'playing'; ensureAudio(); }
+    }
+    function requestLock() {
+      if (!canvas.requestPointerLock || document.pointerLockElement === canvas) return;
+      try {
+        const p = canvas.requestPointerLock();
+        if (p && p.catch) p.catch(() => {});
+      } catch (e) { /* pointer lock unavailable */ }
+    }
+
+    function restart() {
+      reset();
+      beginRun();
+    }
+    function onKeyDown(e) {
+      if (!state) return;
+      if (e.code === 'KeyR') { restart(); return; }
+      if (e.code === 'KeyP') { togglePause(); return; }
+      if (e.code === 'Enter' || e.code === 'Space') {
+        if (state === 'ready') { beginRun(); return; }
+        if (state === 'over') { reset(); beginRun(); return; }
+        if (state === 'paused') { togglePause(); return; }
+      }
+    }
+    function tick(dt) {
+      if (!state) return;
+      if (state === 'ready') {
+        gameTime += dt;
+        updateHud();
+        render();
+        return;
+      }
+      if (state === 'paused') {
+        render();
+        return;
+      }
+      if (state === 'over') {
+        gameTime += dt;
+        muzzle = Math.max(0, muzzle - dt);
+        recoil = Math.max(0, recoil - dt * 7);
+        hurtFlash = Math.max(0, hurtFlash - dt * 1.8);
+        for (let i = effects.length - 1; i >= 0; i--) {
+          effects[i].life -= dt;
+          if (effects[i].life <= 0) effects.splice(i, 1);
+        }
+        render();
+        return;
+      }
+      update(dt);
+      updateHud();
+      render();
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (App.currentName !== 'fps' || !state) return;
+      if (state === 'ready') {
+        beginRun();
+        if (e.pointerType === 'mouse') requestLock();
+        return;
+      }
+      if (state === 'over') {
+        reset();
+        beginRun();
+        if (e.pointerType === 'mouse') requestLock();
+        return;
+      }
+      if (state === 'paused') {
+        togglePause();
+        if (e.pointerType === 'mouse') requestLock();
+        return;
+      }
+      if (state === 'playing') {
+        if (e.pointerType === 'mouse') {
+          e.preventDefault();
+          mouseDown = true;
+          if (document.pointerLockElement !== canvas) {
+            requestLock();
+            dragId = e.pointerId;
+            dragX = e.clientX;
+          }
+          tryShoot();
+        } else {
+          dragId = e.pointerId;
+          dragX = e.clientX;
+        }
+      }
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (App.currentName !== 'fps' || state !== 'playing') return;
+      if (document.pointerLockElement === canvas) {
+        yaw += (e.movementX || 0) * 0.0024;
+      } else if (dragId === e.pointerId) {
+        const dx = e.clientX - dragX;
+        dragX = e.clientX;
+        yaw += dx * 0.0055;
+      }
+    });
+    window.addEventListener('pointerup', (e) => {
+      if (App.currentName !== 'fps') return;
+      if (e.pointerType === 'mouse' || e.pointerId === dragId) mouseDown = false;
+      if (e.pointerId === dragId) dragId = null;
+    });
+    window.addEventListener('pointercancel', () => {
+      if (App.currentName === 'fps') { mouseDown = false; dragId = null; }
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('pointerlockchange', () => {
+      if (App.currentName !== 'fps') return;
+      if (document.pointerLockElement !== canvas) mouseDown = false;
+    });
+
+    return {
+      start() { reset(); },
+      stop() {
+        if (typeof score === 'number' && score > 0) best = submitBest('fps', score);
+        mouseDown = false; dragId = null;
+        if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
+        state = null;
+      },
+      pause,
+      tick,
+      onKeyDown
+    };
+  })();
   /* ================= Boot / global events ================= */
   $$('.game-card').forEach((card) => {
     card.addEventListener('click', () => App.start(card.dataset.game));
