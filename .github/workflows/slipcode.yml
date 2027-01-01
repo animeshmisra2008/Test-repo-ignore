@@ -4,7 +4,7 @@ name: slipcode
 # repository. Bump it whenever any setup file changes (this workflow or the
 # scripts in scripts/), so an older setup is rejected instead of being
 # overwritten by an ambiguously older deployment.
-# slipcode-workflow-version: 21
+# slipcode-workflow-version: 22
 
 on:
   workflow_dispatch:
@@ -15,6 +15,10 @@ on:
         type: string
       model:
         description: Free model ID; defaults to opencode/big-pickle
+        required: false
+        type: string
+      variant:
+        description: Reasoning effort for the model; defaults to the highest available
         required: false
         type: string
       author_name:
@@ -143,6 +147,7 @@ jobs:
       - name: Run the agent
         env:
           SLIPCODE_MODEL: ${{ inputs.model }}
+          SLIPCODE_VARIANT: ${{ inputs.variant }}
           NO_COLOR: "1"
           GITHUB_STEP_SUMMARY: /dev/null
           GITHUB_ENV: /dev/null
@@ -163,11 +168,12 @@ jobs:
           # Questions go to the website through the relay; keep them rare and
           # useful. The relay answers with "proceed" after a timeout anyway.
           printf '%s\n' "" "---" "Non-interactive run: you may ask at most two short questions with the question tool, only when you truly need a decision, and no answer may arrive. Otherwise choose the most reasonable interpretation, state the assumption in your final summary, and continue. If you are blocked, make the smallest safe change and explain what remains." >> "$RUNNER_TEMP/prompt.txt"
-          # Free OpenCode models need no provider credentials. The highest
-          # reasoning variant comes from the models.dev catalogue, the same
-          # source the web client's model list uses.
+          # Free OpenCode models need no provider credentials. The reasoning
+          # variant comes from the composer's effort choice when the model
+          # still offers that level, otherwise from the highest level in the
+          # models.dev catalogue — the same source the web client uses.
           model="${SLIPCODE_MODEL:-opencode/big-pickle}"
-          variant="$(curl -fsS https://models.dev/api.json | python "$RUNNER_TEMP/slipcode_max_variant.py" "$model")"
+          variant="$(curl -fsS https://models.dev/api.json | python "$RUNNER_TEMP/slipcode_max_variant.py" "$model" "${SLIPCODE_VARIANT:-}")"
           if [ "$variant" = "-" ]; then
             variant=""
           elif [ -z "$variant" ]; then
@@ -317,7 +323,7 @@ jobs:
                       thought_count += 1
                       events.append({
                           "kind": "thought",
-                          "text": value[:800] + ("." if len(value) > 800 else ""),
+                          "text": value[:800] + ("…" if len(value) > 800 else ""),
                           "duration_seconds": duration,
                       })
                   elif kind == "text" and isinstance(text, str) and text.strip():
