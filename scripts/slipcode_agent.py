@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import binascii
 import json
 import os
 import queue
@@ -33,7 +34,9 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+from collections import deque
 from pathlib import Path
 
 from nacl.exceptions import CryptoError
@@ -42,9 +45,11 @@ from nacl.public import PrivateKey, SealedBox
 PROTOCOL_VERSION = 1
 DATA_BRANCH = "slipcode/data"
 ANSWER_DIR = ".slipcode/answers"
+FOLLOWUP_DIR = ".slipcode/followups"
 DEFAULT_TIMEOUT = 300
 DEFAULT_MAX_QUESTIONS = 3
 POLL_SECONDS = 8
+FOLLOWUP_POLL_SECONDS = 2.0
 PROCEED_TEXT = (
     "No answer arrived. Proceed with your best assumption and state it clearly "
     "in your final summary."
@@ -129,43 +134,200 @@ def proceed_content(schema: dict[str, object]) -> dict[str, object]:
 
 
 # --------------------------------------------------------------------------
-# GitHub reads: the sealed answer on the data branch
+# GitHub reads: sealed answers and follow-up prompts on the data branch
 # --------------------------------------------------------------------------
 
 
-def github_get(token: str, path: str) -> dict[str, object] | None:
-    request = urllib.request.Request(
-        f"https://api.github.com{path}",
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "slipcode-agent",
-        },
-    )
+NOT_MODIFIED = object()
+
+
+def github_get(
+    token: str, path: str, etag: str | None = None
+) -> tuple[object | None, str | None]:
+    """GET a GitHub API path, returning ``(json, etag)``.
+
+    A conditional request that gets 304 returns ``(NOT_MODIFIED, etag)`` and
+    does not count against the GITHUB_TOKEN rate limit. A 404 returns
+    ``(None, None)``.
+    """
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "slipcode-agent",
+    }
+    if etag:
+        headers["If-None-Match"] = etag
+    request = urllib.request.Request(f"https://api.github.com{path}", headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
-            return json.load(response)
+            return json.load(response), response.headers.get("ETag")
     except urllib.error.HTTPError as exc:
+        if exc.code == 304:
+            return NOT_MODIFIED, etag
         if exc.code == 404:
-            return None
+            return None, None
         raise DriverError(f"GitHub read failed: {exc.code} {exc.reason}") from None
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         raise DriverError(f"GitHub read failed: {exc}") from None
 
 
-def read_answer_file(token: str, repo: str, run_id: str) -> str | None:
-    path = f"/repos/{repo}/contents/{ANSWER_DIR}/{run_id}.sealed?ref={DATA_BRANCH}"
-    data = github_get(token, path)
-    if not data or data.get("type") != "file":
+def decode_contents(data: object) -> str | None:
+    if not isinstance(data, dict) or data.get("type") != "file":
         return None
     content = data.get("content")
     if not isinstance(content, str):
         return None
     try:
         return base64.b64decode(content.replace("\n", "")).decode("utf-8")
-    except ValueError:
+    except (ValueError, UnicodeDecodeError, binascii.Error):
         return None
+
+
+def read_answer_file(token: str, repo: str, run_id: str) -> str | None:
+    path = f"/repos/{repo}/contents/{ANSWER_DIR}/{run_id}.sealed?ref={DATA_BRANCH}"
+    data, _ = github_get(token, path)
+    return decode_contents(data)
+
+
+def unseal_followup(private_key_b64: str, sealed_b64: str) -> dict[str, str]:
+    """Decrypt a browser-written follow-up prompt file."""
+    try:
+        private = PrivateKey(base64.b64decode("".join(private_key_b64.split()), validate=True))
+        sealed = base64.b64decode("".join(sealed_b64.split()), validate=True)
+        payload = SealedBox(private).decrypt(sealed)
+        data = json.loads(payload.decode("utf-8"))
+    except (CryptoError, ValueError, UnicodeDecodeError, binascii.Error) as exc:
+        raise DriverError(f"could not unseal the follow-up: {exc}") from None
+    if not isinstance(data, dict):
+        raise DriverError("the follow-up file is not a JSON object")
+    kind = data.get("kind")
+    if kind not in ("steer", "queue"):
+        raise DriverError("the follow-up has no valid kind")
+    prompt = data.get("prompt")
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise DriverError("the follow-up has no prompt")
+    return {"kind": kind, "prompt": prompt.strip()}
+
+
+class FollowupInbox:
+    """Polls one run's sealed follow-up files, each at most once.
+
+    The data branch changes rarely during a turn, so both directory reads are
+    conditional on their ETag: an unchanged tree returns 304 and costs nothing
+    against the 1,000-request hourly GITHUB_TOKEN budget shared with the
+    live-thinking check-run updates. Files are fetched only when the run's
+    directory changes, and each file is read and unsealed once. While the data
+    branch or ``.slipcode`` directory does not exist yet (the first run starts
+    before the browser saves its prompt), 404s are spaced out instead of
+    counting against that budget every two seconds.
+    """
+
+    # Skip 1, 3, 7, then 15 polls (about 2, 4, 8, then 30 seconds) between
+    # retries while the data branch is missing.
+    MAX_MISS_SKIPS = 15
+
+    def __init__(self, token: str, repo: str, run_id: str, private_key: str) -> None:
+        self.token = token
+        self.repo = repo
+        self.run_id = run_id
+        self.private_key = private_key
+        self.seen: set[str] = set()
+        self.pending: list[str] = []
+        self.parent_etag: str | None = None
+        self.dir_etag: str | None = None
+        self.miss_level = 0
+        self.miss_skips = 0
+
+    def _missed(self) -> None:
+        skips = min(self.MAX_MISS_SKIPS, 2 ** min(self.miss_level + 1, 4) - 1)
+        self.miss_level = min(self.miss_level + 1, 4)
+        self.miss_skips = max(self.miss_skips, skips)
+
+    def poll(self) -> list[dict[str, str]]:
+        if not self.token or not self.private_key:
+            return []
+        if self.miss_skips:
+            self.miss_skips -= 1
+            return []
+
+        names: list[str]
+        if self.pending:
+            names = self.pending
+            self.pending = []
+        else:
+            parent_path = f"/repos/{self.repo}/contents/.slipcode?ref={DATA_BRANCH}"
+            listing, parent_etag = github_get(self.token, parent_path, self.parent_etag)
+            if listing is NOT_MODIFIED:
+                return []
+            if not isinstance(listing, list):
+                # The branch or .slipcode directory is created by the browser
+                # shortly after the run starts, or by the first follow-up.
+                self.parent_etag = None
+                self._missed()
+                return []
+            self.parent_etag = parent_etag
+            self.miss_level = 0
+            self.miss_skips = 0
+            has_followups = any(
+                isinstance(item, dict)
+                and item.get("name") == "followups"
+                and item.get("type") == "dir"
+                for item in listing
+            )
+            if not has_followups:
+                return []
+
+            dir_path = (
+                f"/repos/{self.repo}/contents/{FOLLOWUP_DIR}/{self.run_id}?ref={DATA_BRANCH}"
+            )
+            entries, dir_etag = github_get(self.token, dir_path, self.dir_etag)
+            if entries is NOT_MODIFIED:
+                return []
+            if not isinstance(entries, list):
+                # The run directory appears with the first follow-up commit,
+                # which also changes the parent listing's ETag.
+                self.dir_etag = None
+                return []
+            self.dir_etag = dir_etag
+            names = sorted(
+                name
+                for item in entries
+                if isinstance(item, dict)
+                and item.get("type") == "file"
+                and isinstance(name := item.get("name"), str)
+                and name.endswith(".sealed")
+                and name not in self.seen
+            )
+
+        items: list[dict[str, str]] = []
+        for index, name in enumerate(names):
+            if name in self.seen:
+                continue
+            file_path = (
+                f"/repos/{self.repo}/contents/{FOLLOWUP_DIR}/{self.run_id}/"
+                f"{urllib.parse.quote(name, safe='')}?ref={DATA_BRANCH}"
+            )
+            try:
+                data, _ = github_get(self.token, file_path)
+            except DriverError as exc:
+                # Keep the already-decrypted prompts in this poll and retry the
+                # rest directly on the next tick without waiting for a change.
+                self.pending = names[index:]
+                self._missed()
+                print(f"follow-up read failed for {name}: {exc}", file=sys.stderr, flush=True)
+                break
+            self.seen.add(name)
+            sealed = decode_contents(data)
+            if sealed is None:
+                continue
+            try:
+                item = unseal_followup(self.private_key, sealed)
+            except DriverError as exc:
+                print(f"ignoring follow-up {name}: {exc}", file=sys.stderr, flush=True)
+                continue
+            items.append(item)
+        return items
 
 
 # --------------------------------------------------------------------------
@@ -249,15 +411,51 @@ class Acp:
     def notify(self, method: str, params: dict[str, object]) -> None:
         self.send({"jsonrpc": "2.0", "method": method, "params": params})
 
-    def request(self, method: str, params: dict[str, object], on_request=None):
+    def start_request(self, method: str, params: dict[str, object]) -> str:
         message_id = f"slipcode-{self.next_id}"
         self.next_id += 1
         self.send({"jsonrpc": "2.0", "id": message_id, "method": method, "params": params})
-        while True:
+        return message_id
+
+    def wait_for(
+        self,
+        message_id: str | None,
+        method: str,
+        on_request=None,
+        tick=None,
+        extra_ids: set[str] | None = None,
+        on_extra=None,
+        tick_interval: float = FOLLOWUP_POLL_SECONDS,
+    ):
+        target_done = message_id is None
+        target_result: object = None
+        target_error: dict[str, object] | None = None
+        drain_deadline: float | None = None
+        next_tick = time.monotonic() + tick_interval if tick is not None else None
+        while not target_done or (extra_ids is not None and extra_ids):
+            if tick is not None and not target_done and next_tick is not None and time.monotonic() >= next_tick:
+                # Poll by wall-clock time, not only when the stream goes quiet:
+                # a chatty agent can keep session/update events arriving for
+                # the whole turn, and a steer written meanwhile must not wait.
+                tick()
+                next_tick = time.monotonic() + tick_interval
+            if target_done:
+                if drain_deadline is None:
+                    drain_deadline = time.monotonic() + 10.0
+                remaining = drain_deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                timeout = min(0.5, remaining)
+            elif next_tick is not None:
+                timeout = min(120.0, max(0.01, next_tick - time.monotonic()))
+            else:
+                timeout = 120.0
             try:
-                message = self.messages.get(timeout=120)
+                message = self.messages.get(timeout=timeout)
             except queue.Empty:
-                raise DriverError(f"timed out waiting for {method}") from None
+                if not target_done and tick is None:
+                    raise DriverError(f"timed out waiting for {method}") from None
+                continue
             if message.get("__closed__"):
                 raise DriverError(f"OpenCode exited while handling {method}")
             kind = message.get("method")
@@ -279,12 +477,27 @@ class Acp:
                     if isinstance(params_raw, dict):
                         self.updates.append(params_raw)
                 continue
-            if message.get("id") != message_id:
+            response_id = message.get("id")
+            if not target_done and response_id == message_id:
+                target_done = True
+                error = message.get("error")
+                if isinstance(error, dict):
+                    target_error = error
+                else:
+                    target_result = message.get("result")
                 continue
-            error = message.get("error")
-            if isinstance(error, dict):
-                raise DriverError(f"{method} failed: {error.get('message') or error}")
-            return message.get("result")
+            if extra_ids is not None and isinstance(response_id, str) and response_id in extra_ids:
+                extra_ids.discard(response_id)
+                if on_extra is not None:
+                    on_extra(message)
+                continue
+        if target_error is not None:
+            raise DriverError(f"{method} failed: {target_error.get('message') or target_error}")
+        return target_result
+
+    def request(self, method: str, params: dict[str, object], on_request=None):
+        message_id = self.start_request(method, params)
+        return self.wait_for(message_id, method, on_request=on_request)
 
     def all_text(self) -> str:
         """Every streamed assistant text chunk, in order."""
@@ -473,17 +686,133 @@ def run(args: argparse.Namespace) -> int:
                     }
                 )
 
-        try:
-            result = driver.request(
+        inbox = FollowupInbox(
+            os.environ.get("GH_TOKEN", ""),
+            args.repo,
+            args.run_id,
+            os.environ.get("SLIPCODE_RUNNER_KEY", ""),
+        )
+        queued: deque[str] = deque()
+        turn_extra_ids: set[str] = set()
+        turn_steer_texts: dict[str, str] = {}
+        poll_failures = 0
+        poll_skip = 0
+
+        def tick(force: bool = False) -> None:
+            nonlocal poll_failures, poll_skip
+            if poll_skip and not force:
+                poll_skip -= 1
+                return
+            if force:
+                poll_skip = 0
+            try:
+                items = inbox.poll()
+            except DriverError as exc:
+                # Rate limits and outages would otherwise retry every two
+                # seconds; back off up to about 30 seconds between tries.
+                poll_failures = min(poll_failures + 1, 4)
+                poll_skip = min(15, 2**poll_failures - 1)
+                print(f"follow-up poll failed: {exc}", file=sys.stderr, flush=True)
+                return
+            poll_failures = 0
+            for item in items:
+                if item["kind"] == "queue":
+                    queued.append(item["prompt"])
+                    print("queued a follow-up prompt", flush=True)
+                    continue
+                request_id = driver.start_request(
+                    "_session/steering",
+                    {
+                        "sessionId": session_id,
+                        "prompt": [{"type": "text", "text": item["prompt"]}],
+                    },
+                )
+                turn_extra_ids.add(request_id)
+                turn_steer_texts[request_id] = item["prompt"]
+                print("sent a steering prompt to the running agent", flush=True)
+
+        def on_steer_response(message: dict[str, object]) -> None:
+            request_id = message.get("id")
+            text = turn_steer_texts.pop(str(request_id), None)
+            error = message.get("error")
+            result = message.get("result")
+            outcome = result.get("outcome") if isinstance(result, dict) else None
+            if isinstance(error, dict) or outcome != "injected":
+                # A steer that raced the end of the turn must not be lost; run
+                # it as the next queued prompt instead.
+                if text is not None:
+                    queued.append(text)
+                if isinstance(error, dict):
+                    print(
+                        f"steering failed; queued instead: {error.get('message') or error}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                else:
+                    print("steering arrived after the turn ended; queued instead", flush=True)
+            else:
+                print("steering prompt injected", flush=True)
+
+        def send_prompt(text: str):
+            nonlocal turn_extra_ids, turn_steer_texts
+            turn_extra_ids = set()
+            turn_steer_texts = {}
+            prompt_id = driver.start_request(
                 "session/prompt",
-                {"sessionId": session_id, "prompt": [{"type": "text", "text": prompt}]},
-                on_request=on_request,
+                {"sessionId": session_id, "prompt": [{"type": "text", "text": text}]},
             )
+            result = driver.wait_for(
+                prompt_id,
+                "session/prompt",
+                on_request=on_request,
+                tick=tick,
+                extra_ids=turn_extra_ids,
+                on_extra=on_steer_response,
+            )
+            if turn_extra_ids:
+                driver.wait_for(
+                    None,
+                    "steering",
+                    on_request=on_request,
+                    extra_ids=turn_extra_ids,
+                    on_extra=on_steer_response,
+                )
+            if turn_steer_texts:
+                # OpenCode never acknowledged these steers; do not lose them.
+                queued.extend(turn_steer_texts.values())
+                turn_steer_texts.clear()
+                turn_extra_ids.clear()
+            return result
+
+        try:
+            turn_text = prompt
+            stop = None
+            while True:
+                result = send_prompt(turn_text)
+                stop = result.get("stopReason") if isinstance(result, dict) else None
+                print(f"prompt finished: {stop} after {len(driver.updates)} updates", flush=True)
+                # Catch a follow-up written just as the turn ended, even if a
+                # poll failure had paused the regular ticks.
+                tick(force=True)
+                if turn_extra_ids:
+                    driver.wait_for(
+                        None,
+                        "steering",
+                        on_request=on_request,
+                        extra_ids=turn_extra_ids,
+                        on_extra=on_steer_response,
+                    )
+                if turn_steer_texts:
+                    queued.extend(turn_steer_texts.values())
+                    turn_steer_texts.clear()
+                    turn_extra_ids.clear()
+                if stop != "end_turn" or not queued:
+                    break
+                turn_text = queued.popleft()
+                print(f"running a queued follow-up ({len(queued)} left)", flush=True)
         except DriverError as exc:
             print(f"slipcode-agent: {exc}", file=sys.stderr, flush=True)
             raise
-        stop = result.get("stopReason") if isinstance(result, dict) else None
-        print(f"prompt finished: {stop} after {len(driver.updates)} updates", flush=True)
         tail = driver.text_tail()
         if tail:
             print(tail, flush=True)

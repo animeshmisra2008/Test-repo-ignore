@@ -4,7 +4,7 @@ name: slipcode
 # repository. Bump it whenever any setup file changes (this workflow or the
 # scripts in scripts/), so an older setup is rejected instead of being
 # overwritten by an ambiguously older deployment.
-# slipcode-workflow-version: 23
+# slipcode-workflow-version: 25
 
 on:
   workflow_dispatch:
@@ -199,7 +199,7 @@ jobs:
               "## Request" \
               ""
             cat "$RUNNER_TEMP/prompt.txt"
-            printf '%s\n' "" "---" "Non-interactive run: you may ask at most two short questions with the question tool, only when you truly need a decision, and no answer may arrive. Otherwise choose the most reasonable interpretation, state the assumption in your final summary, and continue. If you are blocked, make the smallest safe change and explain what remains."
+            printf '%s\n' "" "---" "Non-interactive run: you may ask at most three short questions with the question tool, only when you truly need a decision, and no answer may arrive. Otherwise choose the most reasonable interpretation, state the assumption in your final summary, and continue. If you are blocked, make the smallest safe change and explain what remains."
           } > "$RUNNER_TEMP/full-prompt.txt"
           mv "$RUNNER_TEMP/full-prompt.txt" "$RUNNER_TEMP/prompt.txt"
           # Free OpenCode models need no provider credentials. The reasoning
@@ -618,7 +618,7 @@ jobs:
                   "subject": sys.argv[1],
                   "body": sys.argv[2],
                   # The browser counts down from this after a reload.
-                  "deadline": int(time.time() * 1000) + 330000,
+                  "deadline": int(time.time() * 1000) + 300000,
               }),
               encoding="utf-8",
           )
@@ -643,7 +643,9 @@ jobs:
                 git rm -rf . >/dev/null 2>&1 || true
               fi
               mkdir -p ".slipcode/review"
-              base64 -w0 "$RUNNER_TEMP/review.sealed" > ".slipcode/review/${GITHUB_RUN_ID}.sealed"
+              # seal --base64 already wrote base64 text; the browser decodes
+              # it once before opening, so publish the file without re-encoding.
+              cp "$RUNNER_TEMP/review.sealed" ".slipcode/review/${GITHUB_RUN_ID}.sealed"
               git add ".slipcode/review/${GITHUB_RUN_ID}.sealed"
               if ! git diff --cached --quiet; then
                 git commit -m "Publish commit review" -m "Run ${GITHUB_RUN_ID}" >/dev/null
@@ -774,9 +776,10 @@ jobs:
             if [ -s "$RUNNER_TEMP/artifacts/context.sealed" ]; then
               cp "$RUNNER_TEMP/artifacts/context.sealed" ".slipcode/context.sealed"
             fi
-            # The review round-trip is done; clear this run's files and any
-            # a failed earlier run left behind.
+            # The review round-trip and any steered or queued follow-up prompts
+            # are done; clear this run's files and any earlier ones left behind.
             rm -f .slipcode/review/*.sealed .slipcode/answers/commit-*.sealed
+            rm -rf .slipcode/followups
             git add -A ".slipcode"
             if git diff --cached --quiet; then
               return 0
