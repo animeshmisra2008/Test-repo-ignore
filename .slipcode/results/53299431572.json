@@ -1,0 +1,154 @@
+{
+  "subject": "Add Strike3DProjectSetup.cs, Strike3D.unity and 19 more files",
+  "body": "I'll set up the Unity project settings, package manifest, project version, and a minimal scene file next.",
+  "commitBody": "I'll set up the Unity project settings, package manifest, project version, and a minimal scene file next.",
+  "files": [
+    {
+      "path": "unity/Strike3D/Assets/Editor/Strike3DProjectSetup.cs",
+      "additions": 209,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/Assets/Scenes/Strike3D.unity",
+      "additions": 125,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/Assets/Scripts/ArenaBuilder.cs",
+      "additions": 521,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/Assets/Scripts/Effects.cs",
+      "additions": 316,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/Assets/Scripts/Enemy.cs",
+      "additions": 696,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/Assets/Scripts/FlowField.cs",
+      "additions": 119,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/Assets/Scripts/GameBootstrap.cs",
+      "additions": 20,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/Assets/Scripts/GameManager.cs",
+      "additions": 564,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/Assets/Scripts/HudController.cs",
+      "additions": 1243,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/Assets/Scripts/MapData.cs",
+      "additions": 169,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/Assets/Scripts/MaterialLibrary.cs",
+      "additions": 226,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/Assets/Scripts/Pickup.cs",
+      "additions": 159,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/Assets/Scripts/PlasmaBolt.cs",
+      "additions": 121,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/Assets/Scripts/PlayerController.cs",
+      "additions": 355,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/Assets/Scripts/PostFxAndEnvironment.cs",
+      "additions": 160,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/Assets/Scripts/ProceduralAudio.cs",
+      "additions": 332,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/Assets/Scripts/ProceduralTextures.cs",
+      "additions": 618,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/Assets/Scripts/WeaponController.cs",
+      "additions": 283,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/Packages/manifest.json",
+      "additions": 11,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/ProjectSettings/InputManager.asset",
+      "additions": 103,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    },
+    {
+      "path": "unity/Strike3D/ProjectSettings/ProjectVersion.txt",
+      "additions": 2,
+      "deletions": 0,
+      "binary": false,
+      "status": "A"
+    }
+  ]
+}
